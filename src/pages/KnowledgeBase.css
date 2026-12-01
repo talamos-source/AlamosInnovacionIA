@@ -23,6 +23,18 @@
 @keyframes kbSpin { to { transform: rotate(360deg); } }
 .kb-spin { animation: kbSpin 1s linear infinite; color: var(--color-brand-700); }
 .kb-error p { color: var(--color-danger-700); }
+.kb-retry {
+  margin-top: var(--space-2);
+  padding: 8px 16px;
+  border: 1px solid var(--color-brand-700);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-brand-700);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kb-retry:hover { background: var(--color-brand-700); color: #fff; }
 
 /* ---------- HEADER ---------- */
 

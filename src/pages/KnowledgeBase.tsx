@@ -224,25 +224,44 @@ const KnowledgeBase = () => {
     navigate('/calls')
   }
 
+  // Si el servidor se está reiniciando (p. ej. tras quedarse sin memoria) la petición falla con
+  // «Failed to fetch»: se reintenta sola unas veces antes de mostrar el error, con botón para volver a probar.
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
+    let cancelled = false
+    const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || 'https://alamosinnovacionia.onrender.com'
     const fetchFichas = async () => {
-      try {
-        const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || 'https://alamosinnovacionia.onrender.com'
-        const token = localStorage.getItem('authToken') || ''
-        const res = await fetch(`${API_BASE}/ai/fichas`, {
-          headers: { Authorization: `Bearer ${token}` },
-        })
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const json = await res.json() as FichasResponse
-        setData(json)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load fichas')
-      } finally {
+      setLoading(true)
+      setError(null)
+      const token = localStorage.getItem('authToken') || ''
+      let lastError = 'Failed to load fichas'
+      for (let i = 0; i < 3 && !cancelled; i++) {
+        if (i > 0) await new Promise((r) => setTimeout(r, 4000 * i))
+        try {
+          const res = await fetch(`${API_BASE}/ai/fichas`, {
+            headers: { Authorization: `Bearer ${token}` },
+          })
+          if (res.status === 401 || res.status === 403) throw Object.assign(new Error(`HTTP ${res.status}`), { final: true })
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          const json = await res.json() as FichasResponse
+          if (!cancelled) {
+            setData(json)
+            setLoading(false)
+          }
+          return
+        } catch (err) {
+          lastError = err instanceof Error ? err.message : 'Failed to load fichas'
+          if ((err as { final?: boolean })?.final) break
+        }
+      }
+      if (!cancelled) {
+        setError(lastError)
         setLoading(false)
       }
     }
     fetchFichas()
-  }, [])
+    return () => { cancelled = true }
+  }, [attempt])
 
   /* ---- enriched fichas con derivados ---- */
   const enriched = useMemo(() => {
@@ -315,10 +334,17 @@ const KnowledgeBase = () => {
     )
   }
   if (error) {
+    const offline = /failed to fetch|networkerror|load failed|HTTP 50[234]/i.test(error)
     return (
       <div className="page">
         <div className="kb-error">
           <p>Failed to load knowledge base: {error}</p>
+          {offline && (
+            <p>The server did not respond (it may be restarting). Please try again in a minute.</p>
+          )}
+          <button type="button" className="kb-retry" onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </button>
         </div>
       </div>
     )

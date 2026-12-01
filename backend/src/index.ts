@@ -6,7 +6,6 @@ import { getEvergreenAsNormalizedList } from './evergreenCalls.js'
 import { loadAllFichas, buildFichaPromptBlock, getFichasIndex } from './agentFichasLoader.js'
 import bcrypt from 'bcryptjs'
 import crypto from 'crypto'
-import { google } from 'googleapis'
 import jwt from 'jsonwebtoken'
 import { PrismaClient } from '@prisma/client'
 import Anthropic from '@anthropic-ai/sdk'
@@ -77,7 +76,29 @@ app.use((req, res, next) => {
   }
   next()
 })
-app.use(express.json({ limit: '25mb' }))
+/* Registro de peticiones (sin cuerpos, tokens ni query string): método, ruta, estado, duración,
+   tamaño y memoria del proceso. Las que llegan con un cuerpo grande se anotan también al empezar,
+   para saber qué se estaba procesando si el proceso cae a mitad (p. ej. por memoria). */
+const toMB = (n: number) => `${(n / 1048576).toFixed(1)}MB`
+app.use((req, res, next) => {
+  if (req.method === 'OPTIONS' || req.path === '/health') return next()
+  const started = Date.now()
+  const size = Number(req.headers['content-length'] || 0)
+  if (size > 1048576) console.log(`[req>] ${req.method} ${req.path} ${toMB(size)} · rss ${toMB(process.memoryUsage.rss())}`)
+  res.on('finish', () => {
+    console.log(`[req] ${req.method} ${req.path} ${res.statusCode} ${Date.now() - started}ms${size ? ` · ${toMB(size)}` : ''} · rss ${toMB(process.memoryUsage.rss())}`)
+  })
+  res.on('close', () => {
+    if (!res.writableFinished) console.log(`[req✗] ${req.method} ${req.path} cortada por el cliente tras ${Date.now() - started}ms`)
+  })
+  next()
+})
+
+// La copia completa del CRM (PUT /app-data, varios MB) NO se convierte en objetos: se guarda tal
+// cual llega (ver la ruta). Convertirla y volver a serializarla multiplicaba la memoria y llegó a
+// superar el límite de la instancia (reinicio por memoria, 1 dic. 2026).
+const jsonBody = express.json({ limit: '25mb' })
+app.use((req, res, next) => (req.method === 'PUT' && req.path === '/app-data' ? next() : jsonBody(req, res, next)))
 
 const PORT = process.env.PORT || 4000
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret'
@@ -168,6 +189,8 @@ const sendPasswordResetEmail = async (to: string, resetLink: string) => {
     throw new Error('Gmail API credentials are not configured.')
   }
 
+  // googleapis pesa mucho (carga cientos de APIs): solo se importa cuando hace falta enviar un correo
+  const { google } = await import('googleapis')
   const oAuth2Client = new google.auth.OAuth2(
     GMAIL_CLIENT_ID,
     GMAIL_CLIENT_SECRET,
@@ -392,29 +415,42 @@ app.post('/auth/register', async (req, res) => {
   res.json({ id: user.id, email: user.email, role: user.role, name: user.name })
 })
 
+/* /app-data: copia completa de los datos del CRM (varios MB).
+   Se lee y se guarda como texto JSON, sin convertirla en objetos ni volver a serializarla
+   (la respuesta y la petición tienen el mismo formato que antes). */
 app.get('/app-data', requireAuth, async (_req, res) => {
   try {
-    const record = await prisma.appData.findUnique({ where: { id: 'default' } })
-    return res.json({ data: record?.data ?? null, updatedAt: record?.updatedAt ?? null })
+    const rows = await prisma.$queryRaw<Array<{ data: string | null; updatedAt: Date | null }>>`
+      SELECT data::text AS data, "updatedAt" FROM "AppData" WHERE id = 'default'`
+    const row = rows[0]
+    const updatedAt = row?.updatedAt ? JSON.stringify(new Date(row.updatedAt).toISOString()) : 'null'
+    res.type('application/json')
+    return res.send(`{"data":${row?.data ?? 'null'},"updatedAt":${updatedAt}}`)
   } catch (error) {
     console.error('Failed to fetch app data:', error)
     return res.status(500).json({ error: 'Failed to fetch app data.' })
   }
 })
 
-app.put('/app-data', requireAuth, async (req, res) => {
-  const { data } = req.body as { data?: unknown }
-  if (!data || typeof data !== 'object') {
-    return res.status(400).json({ error: 'Data is required.' })
-  }
+app.put('/app-data', requireAuth, express.text({ type: () => true, limit: '25mb' }), async (req, res) => {
+  const raw = typeof req.body === 'string' ? req.body : ''
+  if (!raw.trim()) return res.status(400).json({ error: 'Data is required.' })
   try {
-    const record = await prisma.appData.upsert({
-      where: { id: 'default' },
-      create: { id: 'default', data },
-      update: { data }
-    })
-    return res.json({ ok: true, updatedAt: record.updatedAt })
+    // Postgres valida el JSON y extrae "data" (debe ser un objeto); un solo parámetro, sin devolver los datos
+    const rows = await prisma.$queryRaw<Array<{ updatedAt: Date }>>`
+      WITH body AS (SELECT (${raw}::jsonb) -> 'data' AS d)
+      INSERT INTO "AppData" (id, data, "createdAt", "updatedAt")
+      SELECT 'default', d, now(), now() FROM body WHERE jsonb_typeof(d) = 'object'
+      ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, "updatedAt" = now()
+      RETURNING "updatedAt"`
+    if (!rows.length) return res.status(400).json({ error: 'Data is required.' })
+    return res.json({ ok: true, updatedAt: rows[0].updatedAt })
   } catch (error) {
+    // JSON mal formado → 22P02 (invalid input syntax for type json)
+    const code = (error as { meta?: { code?: string } })?.meta?.code
+    if (code === '22P02' || /invalid input syntax for type json/i.test(String((error as Error)?.message))) {
+      return res.status(400).json({ error: 'Invalid JSON.' })
+    }
     console.error('Failed to save app data:', error)
     return res.status(500).json({ error: 'Failed to save app data.' })
   }
@@ -2571,6 +2607,10 @@ const isStillOpen = (c: PublicFundingCall): boolean => {
   return Number.isNaN(t) || t >= Date.now() - 86400000
 }
 
+// La piden la web (Mapa de ayudas) y Colabora a menudo: se sirve la misma respuesta durante 60 s
+let publicMapCache: { at: number; body: string } | null = null
+const PUBLIC_MAP_TTL_MS = 60_000
+
 app.put('/discovery/published', requireAuth, async (req, res) => {
   const { calls } = (req.body || {}) as { calls?: unknown[] }
   if (!Array.isArray(calls)) {
@@ -2587,7 +2627,9 @@ app.put('/discovery/published', requireAuth, async (req, res) => {
       create: { id: FUNDING_MAP_ID, data: { calls: clean } as any },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       update: { data: { calls: clean } as any },
+      select: { updatedAt: true },
     })
+    publicMapCache = null
     return res.json({ ok: true, count: clean.length, updatedAt: record.updatedAt })
   } catch (error) {
     console.error('Failed to save funding map:', error)
@@ -2596,6 +2638,11 @@ app.put('/discovery/published', requireAuth, async (req, res) => {
 })
 
 app.get('/public/funding-map', async (_req, res) => {
+  if (publicMapCache && Date.now() - publicMapCache.at < PUBLIC_MAP_TTL_MS) {
+    res.set('Cache-Control', 'public, max-age=300')
+    res.type('application/json')
+    return res.send(publicMapCache.body)
+  }
   try {
     const record = await prisma.appData.findUnique({ where: { id: FUNDING_MAP_ID } })
     const data = (record?.data || {}) as { calls?: unknown[] }
@@ -2610,8 +2657,11 @@ app.get('/public/funding-map', async (_req, res) => {
         if (Number.isNaN(tb)) return -1
         return ta - tb
       })
+    const body = JSON.stringify({ updatedAt: record?.updatedAt ?? null, count: calls.length, calls })
+    publicMapCache = { at: Date.now(), body }
     res.set('Cache-Control', 'public, max-age=300')
-    return res.json({ updatedAt: record?.updatedAt ?? null, count: calls.length, calls })
+    res.type('application/json')
+    return res.send(body)
   } catch (error) {
     console.error('Failed to read funding map:', error)
     return res.status(500).json({ error: 'Failed to read funding map.' })

@@ -212,14 +212,17 @@ const AppDataSync = () => {
       const snapshot = getLocalSnapshot()
       const snapshotString = JSON.stringify(snapshot)
       if (snapshotString === snapshotRef.current) return
+      const body = JSON.stringify({ data: snapshot })
       fetch(`${API_BASE}/app-data`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ data: snapshot }),
-        keepalive: true,
+        body,
+        // Los navegadores rechazan «keepalive» con cuerpos de más de 64 KB (y la copia del CRM
+        // pesa más de 1 MB): sin él, al pasar a segundo plano la petición sí se envía.
+        keepalive: body.length < 60000,
       }).catch(() => { /* best effort */ })
     }
     const onVisibility = () => {
