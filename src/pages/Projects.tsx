@@ -493,6 +493,25 @@ const Projects = () => {
     setIsEditModalOpen(true)
   }
 
+  // «Edit project» en la ficha (/projects/:id) lleva aquí con ?edit=<id>: se abre el formulario
+  // de ese proyecto y, al guardar o cancelar, se vuelve a la ficha (antes se quedaba en el listado).
+  const editParam = searchParams.get('edit')
+  const [returnToProject, setReturnToProject] = useState<string | null>(null)
+  useEffect(() => {
+    if (!editParam || isEditModalOpen || returnToProject) return
+    const project = projects.find(p => p.id === editParam)
+    if (!project) return
+    handleEditProject(project)
+    setReturnToProject(project.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editParam, projects])
+  const backToProject = () => {
+    if (!returnToProject) return
+    const id = returnToProject
+    setReturnToProject(null)
+    navigate(`/projects/${encodeURIComponent(id)}`, { replace: true })
+  }
+
   const handleEditFormChange = (field: string, value: string) => {
     setEditFormData(prev => ({ ...prev, [field]: value }))
   }
@@ -522,16 +541,15 @@ const Projects = () => {
       paymentConditions: editFormData.paymentConditions
     }
 
-    // Update project in state and save to localStorage
-    setProjects(prev => {
-      const updated = prev.map(p => p.id === selectedProject.id ? updatedProject : p)
-      try {
-        persistAppData('projects', JSON.stringify(updated))
-      } catch (error) {
-        console.error('Error saving project:', error)
-      }
-      return updated
-    })
+    // Se guarda ya, fuera del setState: si se vuelve a la ficha, este componente se desmonta
+    // y un guardado dentro del updater no llegaría a ejecutarse.
+    const updated = projects.map(p => p.id === selectedProject.id ? updatedProject : p)
+    try {
+      persistAppData('projects', JSON.stringify(updated))
+    } catch (error) {
+      console.error('Error saving project:', error)
+    }
+    setProjects(updated)
 
     setIsEditModalOpen(false)
     setSelectedProject(null)
@@ -542,6 +560,7 @@ const Projects = () => {
       endDate: '',
       paymentConditions: ''
     })
+    backToProject()
   }
 
   // Handle Add Billing
@@ -1474,6 +1493,7 @@ const Projects = () => {
       <Modal
         isOpen={isEditModalOpen}
         onClose={() => {
+          backToProject()
           setIsEditModalOpen(false)
           setSelectedProject(null)
           setEditFormData({
@@ -1724,6 +1744,7 @@ const Projects = () => {
               type="button" 
               className="btn-secondary" 
               onClick={() => {
+                backToProject()
                 setIsEditModalOpen(false)
                 setSelectedProject(null)
                 setEditFormData({
