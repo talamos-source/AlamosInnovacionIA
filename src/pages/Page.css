@@ -78,7 +78,7 @@
 }
 
 .stat-card:hover {
-  border-color: #cbd5e1;
+  border-color: var(--color-border-strong);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 }
 
@@ -100,7 +100,7 @@
 
 .stat-change {
   font-size: 0.75rem;
-  color: #94a3b8;
+  color: var(--color-text-subtle);
   margin-top: 0.25rem;
   display: block;
 }
@@ -140,7 +140,7 @@
 .empty-state {
   text-align: center;
   padding: 3rem 1rem;
-  color: #94a3b8;
+  color: var(--color-text-subtle);
 }
 
 .empty-state p {
@@ -209,7 +209,7 @@
 }
 
 .dashboard-card:hover {
-  border-color: #cbd5e1;
+  border-color: var(--color-border-strong);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 }
 
@@ -245,7 +245,7 @@
 }
 
 .period-select:hover {
-  border-color: #cbd5e1;
+  border-color: var(--color-border-strong);
 }
 
 .chart-card {
@@ -313,7 +313,7 @@
 
 .activity-time {
   font-size: 0.75rem;
-  color: #94a3b8;
+  color: var(--color-text-subtle);
 }
 
 .quick-actions {
@@ -358,7 +358,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 0.75rem 0;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--color-bg-muted);
 }
 
 .metric-item:last-child {
@@ -399,7 +399,7 @@
 .empty-row {
   text-align: center;
   padding: 3rem 1rem !important;
-  color: #94a3b8;
+  color: var(--color-text-subtle);
   font-style: italic;
 }
 
@@ -481,7 +481,7 @@
   left: 1rem;
   top: 50%;
   transform: translateY(-50%);
-  color: #94a3b8;
+  color: var(--color-text-subtle);
   pointer-events: none;
 }
 
@@ -534,7 +534,7 @@
 }
 
 .filter-select:hover {
-  border-color: #cbd5e1;
+  border-color: var(--color-border-strong);
 }
 
 .filter-select:focus {
@@ -560,8 +560,8 @@
 }
 
 .clear-filters-btn:hover {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
+  background: var(--color-bg-muted);
+  border-color: var(--color-border-strong);
   color: var(--color-text-primary);
 }
 
@@ -601,12 +601,12 @@
   align-items: center;
   gap: 0.35rem;
   font-size: 0.8rem;
-  color: #94a3b8;
+  color: var(--color-text-subtle);
   font-weight: 500;
 }
 
 .proposal-icon {
-  color: #94a3b8;
+  color: var(--color-text-subtle);
 }
 
 .proposal-clients {
@@ -634,7 +634,7 @@
 }
 
 .call-deadline-icon {
-  color: #94a3b8;
+  color: var(--color-text-subtle);
 }
 
 .call-budget {
@@ -998,7 +998,7 @@
 }
 
 .location-icon {
-  color: #94a3b8;
+  color: var(--color-text-subtle);
   flex-shrink: 0;
 }
 
@@ -1094,7 +1094,7 @@
 
 .pagination-ellipsis {
   padding: 0 0.5rem;
-  color: #94a3b8;
+  color: var(--color-text-subtle);
 }
 
 /* Customer Detail Page Styles */
@@ -1290,7 +1290,7 @@
 .empty-section {
   padding: 2rem;
   text-align: center;
-  color: #94a3b8;
+  color: var(--color-text-subtle);
   font-size: 0.875rem;
 }
 
@@ -1662,7 +1662,7 @@
 .input-suffix {
   position: absolute;
   right: 0.75rem;
-  color: #94a3b8;
+  color: var(--color-text-subtle);
   font-size: 0.9rem;
   pointer-events: none;
 }
@@ -1858,7 +1858,7 @@
 .select-disabled-message {
   padding: 1rem;
   text-align: center;
-  color: #94a3b8;
+  color: var(--color-text-subtle);
   font-size: 0.875rem;
   font-style: italic;
   grid-column: 1 / -1;
@@ -1866,7 +1866,7 @@
 
 .select-hint {
   font-size: 0.75rem;
-  color: #94a3b8;
+  color: var(--color-text-subtle);
   margin-top: 0.5rem;
 }
 
@@ -1922,13 +1922,13 @@
 }
 
 .no-clients-icon {
-  color: #cbd5e1;
+  color: var(--color-border-strong);
   opacity: 0.6;
 }
 
 .no-clients-text {
   text-align: center;
-  color: #94a3b8;
+  color: var(--color-text-subtle);
   font-size: 0.875rem;
   line-height: 1.5;
 }
@@ -1972,7 +1972,7 @@
   background: transparent;
   border: none;
   border-radius: 50%;
-  color: #94a3b8;
+  color: var(--color-text-subtle);
   cursor: pointer;
   transition: all 0.2s ease;
 }
@@ -2205,7 +2205,7 @@
 }
 
 .billing-action-btn:hover {
-  background: #f1f5f9;
+  background: var(--color-bg-muted);
   color: var(--color-text-primary);
 }
 
@@ -2216,7 +2216,7 @@
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   background: transparent;
-  border: 1px dashed #cbd5e1;
+  border: 1px dashed var(--color-border-strong);
   border-radius: 0.375rem;
   font-size: 0.875rem;
   color: var(--color-text-muted);
@@ -2286,7 +2286,7 @@
 }
 
 .task-action-btn:hover {
-  background: #f1f5f9;
+  background: var(--color-bg-muted);
   color: var(--color-text-primary);
 }
 
@@ -2348,20 +2348,20 @@
   color: #ef4444;
 }
 
-/* Invoice Status Badges */
-.status-invoice-pending {
-  background-color: #FFC107 !important;
-  color: white !important;
+/* Invoice Status Badges — pastillas con la paleta de la web */
+.status-badge.status-invoice-pending {
+  background-color: var(--color-warning-50);
+  color: var(--color-warning-700);
 }
 
-.status-invoice-sent {
-  background-color: #2196F3 !important;
-  color: white !important;
+.status-badge.status-invoice-sent {
+  background-color: var(--color-info-50);
+  color: var(--color-info-700);
 }
 
-.status-invoice-paid {
-  background-color: #4CAF50 !important;
-  color: white !important;
+.status-badge.status-invoice-paid {
+  background-color: var(--color-success-50);
+  color: var(--color-success-700);
 }
 
 /* ============================================================

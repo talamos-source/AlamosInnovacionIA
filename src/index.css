@@ -4,8 +4,8 @@
 
 @import './styles/tokens.css';
 
-/* Inter — fuente brand del CRM, optimizada para pantalla */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+/* Inter para el texto y Montserrat para títulos y cifras, como en la web */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800&display=swap');
 
 * {
   margin: 0;
@@ -48,6 +48,14 @@ h1, h2, h3, h4, h5, h6 {
 
 h1 { font-size: var(--font-size-2xl); }
 h2 { font-size: var(--font-size-xl); }
+
+/* Títulos de página y de sección en Montserrat, como la web y Colabora */
+h1,
+h2 {
+  font-family: var(--font-family-display);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
 h3 { font-size: var(--font-size-lg); }
 h4 { font-size: var(--font-size-md); }
 h5, h6 { font-size: var(--font-size-base); }

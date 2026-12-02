@@ -1,0 +1,746 @@
+/* ============================================================
+   TEMA — CRM con el aspecto de la web y de Colabora (dic. 2026)
+   ------------------------------------------------------------
+   Última hoja que se carga (main.tsx). Unifica lo que se repite
+   en todas las páginas: cabeceras, botones, buscador, filtros,
+   tarjetas, tablas, estados, formularios y paginación.
+
+   · :where(.layout) X  → misma fuerza que la clase sola: gana a
+     Page.css y SharedTableLayout.css por ir después, y deja
+     ganar a las variantes de cada página (p. ej. .btn-secondary--ai).
+   · .layout X (sin :where) solo donde la regla original es más
+     específica (p. ej. «.page > .page-header h1»).
+   · Sin z-index ni isolation: los modales se pintan dentro de la
+     página y deben quedar por encima del menú y la barra superior.
+   ============================================================ */
+
+/* ----------------------------------------------------------
+   CABECERA DE PÁGINA — título en Montserrat, subtítulo en tinta
+   ---------------------------------------------------------- */
+
+.layout .page-header {
+  align-items: flex-end;
+  gap: var(--space-4) var(--space-5);
+  margin-bottom: 22px;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.layout .page-header h1,
+.layout .page-header .page-title {
+  font-family: var(--font-family-display);
+  font-size: 1.875rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+}
+
+.layout .page-header .page-subtitle {
+  margin-top: 8px;
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+  color: var(--color-text-secondary);
+  max-width: 72ch;
+}
+
+/* Saludo encima del título (Dashboard) */
+.layout .page-header .page-greeting {
+  display: block;
+  margin-bottom: 4px;
+  font-size: var(--font-size-base);
+  color: var(--color-text-muted);
+}
+
+/* Títulos de sección dentro de tarjetas */
+:where(.layout) .content-section h2,
+:where(.layout) .card-header h2,
+:where(.layout) .surface-card-header h2 {
+  font-family: var(--font-family-display);
+  font-weight: 800;
+  letter-spacing: -0.005em;
+}
+
+/* ----------------------------------------------------------
+   BOTONES — principal morado con sombra, secundario blanco
+   ---------------------------------------------------------- */
+
+:where(.layout) .btn-primary,
+:where(.layout) .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast),
+    color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+:where(.layout) .btn-primary {
+  background-color: var(--color-brand-500);
+  border: 1px solid var(--color-brand-500);
+  color: var(--color-text-inverse);
+  box-shadow: var(--shadow-brand);
+}
+
+:where(.layout) .btn-primary:hover {
+  background-color: var(--color-brand-600);
+  border-color: var(--color-brand-600);
+  color: var(--color-text-inverse);
+}
+
+:where(.layout) .btn-primary:active {
+  background-color: var(--color-brand-700);
+  border-color: var(--color-brand-700);
+}
+
+:where(.layout) .btn-primary:disabled {
+  background-color: var(--color-bg-muted);
+  border-color: var(--color-border-default);
+  color: var(--color-text-muted);
+  box-shadow: none;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+:where(.layout) .btn-secondary {
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  color: var(--color-text-primary);
+}
+
+:where(.layout) .btn-secondary:hover {
+  background-color: var(--color-bg-subtle);
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+}
+
+:where(.layout) .btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Acción destructiva (p. ej. «Reset Server Data» en Admin) */
+:where(.layout) .btn-alert {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--color-danger-700);
+  border-radius: var(--radius-md);
+  background-color: var(--color-danger-700);
+  color: var(--color-text-inverse);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: none;
+}
+
+:where(.layout) .btn-alert:hover {
+  background-color: #951C31;
+  border-color: #951C31;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Tamaño pequeño */
+:where(.layout) .btn-secondary--sm,
+:where(.layout) .btn-sm {
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: var(--font-size-sm);
+  border-radius: 9px;
+}
+
+/* Botones de la ficha de proyecto */
+:where(.layout) .pd-btn {
+  border-radius: var(--radius-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+:where(.layout) .pd-btn--primary {
+  background: var(--color-brand-500);
+  border-color: var(--color-brand-500);
+  box-shadow: var(--shadow-brand);
+}
+
+:where(.layout) .pd-btn--primary:hover {
+  background: var(--color-brand-600);
+  border-color: var(--color-brand-600);
+}
+
+:where(.layout) .pd-btn--secondary {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+
+/* Botones de acción en filas */
+:where(.layout) .table-action-btn {
+  border-radius: 9px;
+}
+
+:where(.layout) .table-action-btn.delete:hover {
+  background: var(--color-danger-50);
+  color: var(--color-danger-700);
+}
+
+:where(.layout) .action-btn {
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  border-color: var(--color-border-default);
+}
+
+/* ----------------------------------------------------------
+   BUSCADOR Y FILTROS — buscador alto y filtros en pastilla
+   ---------------------------------------------------------- */
+
+:where(.layout) .customers-toolbar {
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+:where(.layout) .search-input-inline,
+:where(.layout) .search-input {
+  min-height: 42px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 11px;
+  background-color: var(--color-bg-surface);
+  font-size: var(--font-size-base);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-xs);
+}
+
+:where(.layout) .search-input-inline {
+  padding: 10px 14px 10px 42px;
+}
+
+:where(.layout) .search-bar-inline .search-icon {
+  left: 14px;
+  color: var(--color-text-muted);
+}
+
+:where(.layout) .search-input-inline::placeholder,
+:where(.layout) .search-input::placeholder {
+  color: var(--color-text-subtle);
+}
+
+:where(.layout) .search-input-inline:focus,
+:where(.layout) .search-input:focus {
+  outline: none;
+  border-color: var(--color-brand-500);
+  box-shadow: var(--shadow-focus);
+}
+
+:where(.layout) .filter-btn {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-full);
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+:where(.layout) .filter-btn:hover {
+  border-color: var(--color-border-strong);
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-primary);
+}
+
+:where(.layout) .filter-btn.active {
+  border-color: var(--color-brand-200);
+  background-color: var(--color-brand-50);
+  color: var(--color-brand-500);
+  font-weight: var(--font-weight-semibold);
+}
+
+:where(.layout) .filter-btn:focus-visible {
+  outline: none;
+  border-color: var(--color-brand-500);
+  box-shadow: var(--shadow-focus);
+}
+
+:where(.layout) .select-wrapper:has(.filter-btn.active) .select-chevron {
+  color: var(--color-brand-500);
+}
+
+:where(.layout) .filter-select,
+:where(.layout) .period-select {
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+
+:where(.layout) .filter-select:hover,
+:where(.layout) .period-select:hover {
+  border-color: var(--color-border-strong);
+}
+
+:where(.layout) .clear-filters-btn {
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  border-color: var(--color-border-default);
+  color: var(--color-text-secondary);
+}
+
+:where(.layout) .clear-filters-btn:hover {
+  background: var(--color-bg-subtle);
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+}
+
+/* ----------------------------------------------------------
+   TARJETAS — blancas, borde cálido, radio 14 y sombra suave
+   ---------------------------------------------------------- */
+
+:where(.layout) .content-section,
+:where(.layout) .filters-section,
+:where(.layout) .dashboard-card,
+:where(.layout) .customer-header-card,
+:where(.layout) .customer-info-section {
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+:where(.layout) .stat-card {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+:where(.layout) .stat-card:hover,
+:where(.layout) .dashboard-card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+:where(.layout) .stat-icon-wrapper {
+  background: var(--color-brand-50);
+  border-radius: 12px;
+}
+
+:where(.layout) .stat-value {
+  font-family: var(--font-family-display);
+  font-weight: 800;
+  color: var(--color-text-primary);
+}
+
+:where(.layout) .surface-card,
+:where(.layout) .prj-main,
+:where(.layout) .prj-side-card,
+:where(.layout) .prj-kpi {
+  box-shadow: var(--shadow-card);
+}
+
+:where(.layout) .prj-main {
+  border-radius: var(--radius-lg);
+}
+
+:where(.layout) .prj-side-card,
+:where(.layout) .prj-kpi {
+  border-radius: var(--radius-lg);
+}
+
+:where(.layout) .prj-kpi-value {
+  font-family: var(--font-family-display);
+  font-weight: 800;
+}
+
+/* KPI destacado en tinta, como en la maqueta */
+:where(.layout) .prj-kpi--brand {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+}
+
+:where(.layout) .prj-kpi--brand .prj-kpi-label,
+:where(.layout) .prj-kpi--brand .prj-kpi-hint {
+  color: #E8D9FA;
+  opacity: 1;
+}
+
+/* Pestañas de Projects */
+:where(.layout) .prj-tab--active {
+  color: var(--color-brand-500);
+  border-bottom-color: var(--color-brand-500);
+  font-weight: var(--font-weight-semibold);
+}
+
+:where(.layout) .prj-tab--active .prj-tab-count {
+  background: var(--color-brand-50);
+  color: var(--color-brand-500);
+}
+
+/* ----------------------------------------------------------
+   TABLAS — dentro de la tarjeta, cabecera crema, filas aireadas
+   ---------------------------------------------------------- */
+
+/* La tabla ocupa la tarjeta entera (sin relleno alrededor) */
+:where(.layout) .content-section:has(> .table-container) {
+  padding: 0;
+  overflow: hidden;
+}
+
+:where(.layout) .content-section:has(> .data-table) {
+  padding: 0;
+  overflow-x: auto;
+}
+
+:where(.layout) .content-section > .table-container {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+:where(.layout) .data-table thead,
+:where(.layout) .customers-table thead {
+  background-color: var(--color-bg-base);
+}
+
+:where(.layout) .data-table thead th,
+:where(.layout) .customers-table thead th,
+:where(.layout) .prj-table thead th {
+  padding: 12px 16px;
+  background-color: var(--color-bg-base);
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: 11.5px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+:where(.layout) .data-table tbody td,
+:where(.layout) .customers-table tbody td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: var(--font-size-base);
+  color: var(--color-text-primary);
+  vertical-align: middle;
+}
+
+:where(.layout) .prj-row td {
+  padding: 12px 16px;
+}
+
+:where(.layout) .data-table tbody tr:last-child td,
+:where(.layout) .customers-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+:where(.layout) .data-table tbody tr:hover,
+:where(.layout) .customers-table tbody tr:hover,
+:where(.layout) .prj-row:hover {
+  background-color: var(--color-bg-subtle);
+}
+
+/* Las esquinas las recorta la tarjeta */
+:where(.layout) .content-section .data-table thead tr:first-child th:first-child,
+:where(.layout) .content-section .data-table thead tr:first-child th:last-child,
+:where(.layout) .content-section .customers-table thead tr:first-child th:first-child,
+:where(.layout) .content-section .customers-table thead tr:first-child th:last-child {
+  border-radius: 0;
+}
+
+/* Texto de apoyo en celdas */
+:where(.layout) .proposal-title,
+:where(.layout) .customer-name,
+:where(.layout) .name-cell {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+:where(.layout) .proposal-subline,
+:where(.layout) .proposal-icon,
+:where(.layout) .call-deadline-icon,
+:where(.layout) .location-icon,
+:where(.layout) .customer-company {
+  color: var(--color-text-muted);
+}
+
+:where(.layout) .proposal-fee {
+  color: var(--color-success-700);
+}
+
+:where(.layout) .partner-avatar {
+  background: var(--color-bg-muted);
+  color: var(--color-text-secondary);
+  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  font-size: 11px;
+  font-weight: var(--font-weight-bold);
+}
+
+:where(.layout) .website-link:hover {
+  color: var(--color-brand-600);
+}
+
+/* Paginación: pie de la tarjeta */
+:where(.layout) .content-section > .pagination {
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-border-subtle);
+  background: transparent;
+}
+
+:where(.layout) .pagination-info {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+:where(.layout) .pagination-btn {
+  border-radius: 9px;
+}
+
+:where(.layout) .pagination-btn.active {
+  background: var(--color-brand-500);
+  border-color: var(--color-brand-500);
+  color: var(--color-text-inverse);
+}
+
+/* Vacíos */
+:where(.layout) .empty-state,
+:where(.layout) .empty-row,
+:where(.layout) .empty-section {
+  color: var(--color-text-muted);
+}
+
+/* ----------------------------------------------------------
+   ESTADOS — pastillas con los colores de la maqueta
+   prog: morado · pend: ámbar · ok: verde · no: neutro
+   blue: azul · pink: rosa · danger: rojo
+   ---------------------------------------------------------- */
+
+:where(.layout) .status-badge,
+:where(.layout) .category-badge,
+:where(.layout) .status-success,
+:where(.layout) .status-alert,
+:where(.layout) .scope-international,
+:where(.layout) .scope-eu,
+:where(.layout) .scope-national,
+:where(.layout) .scope-regional,
+:where(.layout) .service-coaching,
+:where(.layout) .service-mentoring,
+:where(.layout) .service-training,
+:where(.layout) .service-project-management,
+:where(.layout) .service-tax-credit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+  letter-spacing: 0;
+  white-space: nowrap;
+  background-color: var(--color-bg-muted);
+  color: var(--color-text-muted);
+}
+
+/* En preparación / en curso */
+:where(.layout) .status-in-progress,
+:where(.layout) .status-running,
+:where(.layout) .status-submitted,
+:where(.layout) .scope-eu,
+:where(.layout) .service-mentoring {
+  background-color: var(--color-brand-50);
+  color: var(--color-brand-500);
+}
+
+/* Pendiente / oferta enviada */
+:where(.layout) .status-pending,
+:where(.layout) .status-offer-sent,
+:where(.layout) .status-lead,
+:where(.layout) .status-alert,
+:where(.layout) .scope-national,
+:where(.layout) .service-training {
+  background-color: var(--color-warning-50);
+  color: var(--color-warning-700);
+}
+
+/* Concedida / activa / abierta / en ejecución */
+:where(.layout) .status-granted,
+:where(.layout) .status-active,
+:where(.layout) .status-open,
+:where(.layout) .status-ongoing,
+:where(.layout) .status-completed,
+:where(.layout) .status-won,
+:where(.layout) .status-approved,
+:where(.layout) .status-success,
+:where(.layout) .scope-regional,
+:where(.layout) .service-project-management {
+  background-color: var(--color-success-50);
+  color: var(--color-success-700);
+}
+
+/* Denegada / cerrada / inactiva */
+:where(.layout) .status-dismissed,
+:where(.layout) .status-closed,
+:where(.layout) .status-inactive,
+:where(.layout) .status-archived,
+:where(.layout) .status-ended,
+:where(.layout) .status-draft,
+:where(.layout) .status-on-hold,
+:where(.layout) .status-lost,
+:where(.layout) .status-cancelled,
+:where(.layout) .status-rejected,
+:where(.layout) .category-badge {
+  background-color: var(--color-bg-muted);
+  color: var(--color-text-muted);
+}
+
+/* Próxima / internacional */
+:where(.layout) .status-upcoming,
+:where(.layout) .scope-international,
+:where(.layout) .service-coaching {
+  background-color: var(--color-info-50);
+  color: var(--color-info-700);
+}
+
+/* Rosa de la marca */
+:where(.layout) .service-tax-credit {
+  background-color: var(--color-pink-50);
+  color: var(--color-pink-700);
+}
+
+/* Atención */
+:where(.layout) .status-suspended,
+:where(.layout) .status-overdue {
+  background-color: var(--color-danger-50);
+  color: var(--color-danger-700);
+}
+
+:where(.layout) .granted-note {
+  border-radius: var(--radius-md);
+  background-color: var(--color-success-50);
+  border-color: rgba(35, 104, 74, 0.25);
+  color: var(--color-success-700);
+}
+
+/* ----------------------------------------------------------
+   FORMULARIOS — etiquetas en tinta y foco morado
+   ---------------------------------------------------------- */
+
+:where(.layout) .form-group > label:not(.checkbox-label) {
+  font-size: 12.5px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+:where(.layout) .form-group input,
+:where(.layout) .form-group select,
+:where(.layout) .form-group textarea {
+  border-color: var(--color-border-default);
+  border-radius: var(--radius-md);
+}
+
+:where(.layout) .form-group > input:not([type='checkbox']):not([type='radio']):not([type='file']),
+:where(.layout) .form-group > select,
+:where(.layout) .form-group > textarea {
+  padding: 10px 12px;
+  font-size: var(--font-size-base);
+}
+
+:where(.layout) .form-group input:focus,
+:where(.layout) .form-group select:focus,
+:where(.layout) .form-group textarea:focus {
+  outline: none;
+  border-color: var(--color-brand-500);
+  box-shadow: var(--shadow-focus);
+}
+
+:where(.layout) .form-group input.error,
+:where(.layout) .form-group select.error,
+:where(.layout) .form-group textarea.error {
+  border-color: var(--color-danger-500);
+}
+
+:where(.layout) .error-message {
+  color: var(--color-danger-700);
+}
+
+:where(.layout) .required {
+  color: var(--color-pink-500);
+}
+
+:where(.layout) .form-section-title {
+  font-family: var(--font-family-display);
+  font-weight: 800;
+  font-size: var(--font-size-md);
+  letter-spacing: -0.005em;
+}
+
+:where(.layout) .form-section {
+  border-bottom-color: var(--color-border-subtle);
+}
+
+:where(.layout) .checkbox-group,
+:where(.layout) .button-select-container {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-md);
+}
+
+:where(.layout) .checkbox-group {
+  background: var(--color-bg-subtle);
+}
+
+:where(.layout) .select-button {
+  border-radius: var(--radius-full);
+}
+
+/* Fila de botones al pie de formularios y ventanas */
+:where(.layout) .form-actions,
+:where(.layout) .modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: var(--space-4);
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+/* ----------------------------------------------------------
+   PEQUEÑOS AJUSTES
+   ---------------------------------------------------------- */
+
+:where(.layout) .import-feedback-success {
+  color: var(--color-success-700);
+  background-color: var(--color-success-50);
+  border-color: rgba(35, 104, 74, 0.2);
+}
+
+:where(.layout) .import-feedback-error {
+  color: var(--color-danger-700);
+  background-color: var(--color-danger-50);
+  border-color: rgba(180, 35, 60, 0.2);
+}
+
+:where(.layout) .view-all-link {
+  color: var(--color-brand-500);
+}
+
+@media (max-width: 768px) {
+  .layout .page-header h1,
+  .layout .page-header .page-title {
+    font-size: var(--font-size-2xl);
+  }
+}

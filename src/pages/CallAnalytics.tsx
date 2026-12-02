@@ -257,17 +257,17 @@ const CallAnalytics = () => {
 
       {/* Filters */}
       <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap' }}>
-        <span style={{ fontWeight: '500', color: '#2C3E50' }}>Filters:</span>
+        <span style={{ fontWeight: '500', color: 'var(--color-text-primary)' }}>Filters:</span>
         <div className="select-wrapper" style={{ position: 'relative' }}>
           <select
             value={yearFilter}
             onChange={(e) => setYearFilter(e.target.value)}
             style={{
               padding: '0.5rem 2.5rem 0.5rem 1rem',
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--color-border-subtle)',
               borderRadius: '0.5rem',
               background: 'white',
-              color: '#2C3E50',
+              color: 'var(--color-text-primary)',
               fontSize: '0.875rem',
               cursor: 'pointer',
               appearance: 'none'
@@ -286,10 +286,10 @@ const CallAnalytics = () => {
             onChange={(e) => setCallFilter(e.target.value)}
             style={{
               padding: '0.5rem 2.5rem 0.5rem 1rem',
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--color-border-subtle)',
               borderRadius: '0.5rem',
               background: 'white',
-              color: '#2C3E50',
+              color: 'var(--color-text-primary)',
               fontSize: '0.875rem',
               cursor: 'pointer',
               appearance: 'none'
@@ -306,7 +306,7 @@ const CallAnalytics = () => {
 
       {/* Overview Cards */}
       <div style={{ marginBottom: '2rem' }}>
-        <h2 style={{ fontSize: '1.25rem', fontWeight: '600', color: '#2C3E50', marginBottom: '1rem' }}>Overview</h2>
+        <h2 style={{ fontSize: '1.25rem', fontWeight: '600', color: 'var(--color-text-primary)', marginBottom: '1rem' }}>Overview</h2>
         <div style={{ 
           display: 'flex', 
           gap: '1rem',
@@ -317,7 +317,7 @@ const CallAnalytics = () => {
           <div 
             style={{ 
               background: 'white', 
-              border: statusFilter === 'All' ? '2px solid #8E44AD' : '1px solid #e2e8f0', 
+              border: statusFilter === 'All' ? '2px solid #8E44AD' : '1px solid var(--color-border-subtle)', 
               borderRadius: '0.5rem', 
               padding: '1.25rem 1rem', 
               textAlign: 'center',
@@ -336,7 +336,7 @@ const CallAnalytics = () => {
             }}
             onMouseLeave={(e) => {
               if (statusFilter !== 'All') {
-                e.currentTarget.style.borderColor = '#e2e8f0'
+                e.currentTarget.style.borderColor = 'var(--color-border-subtle)'
                 e.currentTarget.style.boxShadow = 'none'
               }
             }}
@@ -344,7 +344,7 @@ const CallAnalytics = () => {
             <div style={{ 
               fontSize: '2.25rem', 
               fontWeight: '700', 
-              color: '#2C3E50', 
+              color: 'var(--color-text-primary)', 
               marginBottom: '0.5rem',
               lineHeight: '1.1'
             }}>
@@ -353,7 +353,7 @@ const CallAnalytics = () => {
             <div style={{ 
               fontSize: '0.7rem', 
               fontWeight: '600', 
-              color: '#64748b', 
+              color: 'var(--color-text-muted)', 
               textTransform: 'uppercase',
               letterSpacing: '0.5px'
             }}>
@@ -364,7 +364,7 @@ const CallAnalytics = () => {
           <div 
             style={{ 
               background: 'white', 
-              border: statusFilter === 'in progress' ? '2px solid #64B5F6' : '1px solid #e2e8f0', 
+              border: statusFilter === 'in progress' ? '2px solid #64B5F6' : '1px solid var(--color-border-subtle)', 
               borderRadius: '0.5rem', 
               padding: '1.25rem 1rem', 
               textAlign: 'center',
@@ -383,7 +383,7 @@ const CallAnalytics = () => {
             }}
             onMouseLeave={(e) => {
               if (statusFilter !== 'in progress') {
-                e.currentTarget.style.borderColor = '#e2e8f0'
+                e.currentTarget.style.borderColor = 'var(--color-border-subtle)'
                 e.currentTarget.style.boxShadow = 'none'
               }
             }}
@@ -400,7 +400,7 @@ const CallAnalytics = () => {
             <div style={{ 
               fontSize: '0.7rem', 
               fontWeight: '600', 
-              color: '#64748b', 
+              color: 'var(--color-text-muted)', 
               textTransform: 'uppercase',
               letterSpacing: '0.5px'
             }}>
@@ -411,7 +411,7 @@ const CallAnalytics = () => {
           <div 
             style={{ 
               background: 'white', 
-              border: statusFilter === 'Pending' ? '2px solid #FFD54F' : '1px solid #e2e8f0', 
+              border: statusFilter === 'Pending' ? '2px solid #FFD54F' : '1px solid var(--color-border-subtle)', 
               borderRadius: '0.5rem', 
               padding: '1.25rem 1rem', 
               textAlign: 'center',
@@ -430,7 +430,7 @@ const CallAnalytics = () => {
             }}
             onMouseLeave={(e) => {
               if (statusFilter !== 'Pending') {
-                e.currentTarget.style.borderColor = '#e2e8f0'
+                e.currentTarget.style.borderColor = 'var(--color-border-subtle)'
                 e.currentTarget.style.boxShadow = 'none'
               }
             }}
@@ -447,7 +447,7 @@ const CallAnalytics = () => {
             <div style={{ 
               fontSize: '0.7rem', 
               fontWeight: '600', 
-              color: '#64748b', 
+              color: 'var(--color-text-muted)', 
               textTransform: 'uppercase',
               letterSpacing: '0.5px'
             }}>
@@ -458,7 +458,7 @@ const CallAnalytics = () => {
           <div 
             style={{ 
               background: 'white', 
-              border: statusFilter === 'Granted' ? '2px solid #81C784' : '1px solid #e2e8f0', 
+              border: statusFilter === 'Granted' ? '2px solid #81C784' : '1px solid var(--color-border-subtle)', 
               borderRadius: '0.5rem', 
               padding: '1.25rem 1rem', 
               textAlign: 'center',
@@ -477,7 +477,7 @@ const CallAnalytics = () => {
             }}
             onMouseLeave={(e) => {
               if (statusFilter !== 'Granted') {
-                e.currentTarget.style.borderColor = '#e2e8f0'
+                e.currentTarget.style.borderColor = 'var(--color-border-subtle)'
                 e.currentTarget.style.boxShadow = 'none'
               }
             }}
@@ -494,7 +494,7 @@ const CallAnalytics = () => {
             <div style={{ 
               fontSize: '0.7rem', 
               fontWeight: '600', 
-              color: '#64748b', 
+              color: 'var(--color-text-muted)', 
               textTransform: 'uppercase',
               letterSpacing: '0.5px'
             }}>
@@ -505,7 +505,7 @@ const CallAnalytics = () => {
           <div 
             style={{ 
               background: 'white', 
-              border: statusFilter === 'Dismissed' ? '2px solid #E57373' : '1px solid #e2e8f0', 
+              border: statusFilter === 'Dismissed' ? '2px solid #E57373' : '1px solid var(--color-border-subtle)', 
               borderRadius: '0.5rem', 
               padding: '1.25rem 1rem', 
               textAlign: 'center',
@@ -524,7 +524,7 @@ const CallAnalytics = () => {
             }}
             onMouseLeave={(e) => {
               if (statusFilter !== 'Dismissed') {
-                e.currentTarget.style.borderColor = '#e2e8f0'
+                e.currentTarget.style.borderColor = 'var(--color-border-subtle)'
                 e.currentTarget.style.boxShadow = 'none'
               }
             }}
@@ -541,7 +541,7 @@ const CallAnalytics = () => {
             <div style={{ 
               fontSize: '0.7rem', 
               fontWeight: '600', 
-              color: '#64748b', 
+              color: 'var(--color-text-muted)', 
               textTransform: 'uppercase',
               letterSpacing: '0.5px'
             }}>
@@ -551,7 +551,7 @@ const CallAnalytics = () => {
 
           <div style={{ 
             background: 'white', 
-            border: '1px solid #e2e8f0', 
+            border: '1px solid var(--color-border-subtle)', 
             borderRadius: '0.5rem', 
             padding: '1.25rem 1rem', 
             textAlign: 'center',
@@ -573,7 +573,7 @@ const CallAnalytics = () => {
             <div style={{ 
               fontSize: '0.7rem', 
               fontWeight: '600', 
-              color: '#64748b', 
+              color: 'var(--color-text-muted)', 
               textTransform: 'uppercase',
               letterSpacing: '0.5px'
             }}>
@@ -583,7 +583,7 @@ const CallAnalytics = () => {
 
           <div style={{ 
             background: 'white', 
-            border: '1px solid #e2e8f0', 
+            border: '1px solid var(--color-border-subtle)', 
             borderRadius: '0.5rem', 
             padding: '1.25rem 1rem', 
             textAlign: 'center',
@@ -603,7 +603,7 @@ const CallAnalytics = () => {
             <div style={{ 
               fontSize: '0.7rem', 
               fontWeight: '600', 
-              color: '#64748b', 
+              color: 'var(--color-text-muted)', 
               textTransform: 'uppercase',
               letterSpacing: '0.5px'
             }}>
@@ -613,7 +613,7 @@ const CallAnalytics = () => {
 
           <div style={{ 
             background: 'white', 
-            border: '1px solid #e2e8f0', 
+            border: '1px solid var(--color-border-subtle)', 
             borderRadius: '0.5rem', 
             padding: '1.25rem 1rem', 
             textAlign: 'center',
@@ -633,7 +633,7 @@ const CallAnalytics = () => {
             <div style={{ 
               fontSize: '0.7rem', 
               fontWeight: '600', 
-              color: '#64748b', 
+              color: 'var(--color-text-muted)', 
               textTransform: 'uppercase',
               letterSpacing: '0.5px'
             }}>
@@ -646,13 +646,13 @@ const CallAnalytics = () => {
       {/* Performance by Call Table */}
       <div className="content-section">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-          <h2 style={{ fontSize: '1.25rem', fontWeight: '600', color: '#2C3E50', margin: 0 }}>Performance by Call</h2>
+          <h2 style={{ fontSize: '1.25rem', fontWeight: '600', color: 'var(--color-text-primary)', margin: 0 }}>Performance by Call</h2>
           <span style={{ 
             padding: '0.25rem 0.75rem', 
-            background: '#f8fafc', 
+            background: 'var(--color-bg-subtle)', 
             borderRadius: '0.5rem', 
             fontSize: '0.875rem', 
-            color: '#64748b',
+            color: 'var(--color-text-muted)',
             fontWeight: '500'
           }}>
             {performanceByCall.length} calls
@@ -684,7 +684,7 @@ const CallAnalytics = () => {
               {performanceByCall.map((perf) => (
                 <tr key={perf.callId}>
                   <td>
-                    <div style={{ fontWeight: '500', color: '#2C3E50' }}>
+                    <div style={{ fontWeight: '500', color: 'var(--color-text-primary)' }}>
                       {perf.callName}
                     </div>
                   </td>
@@ -704,7 +704,7 @@ const CallAnalytics = () => {
                         {perf.inProgress}
                       </span>
                     ) : (
-                      <span style={{ color: '#64748b' }}>0</span>
+                      <span style={{ color: 'var(--color-text-muted)' }}>0</span>
                     )}
                   </td>
                   <td>
@@ -721,7 +721,7 @@ const CallAnalytics = () => {
                         {perf.pending}
                       </span>
                     ) : (
-                      <span style={{ color: '#64748b' }}>0</span>
+                      <span style={{ color: 'var(--color-text-muted)' }}>0</span>
                     )}
                   </td>
                   <td>
@@ -738,7 +738,7 @@ const CallAnalytics = () => {
                         {perf.funded}
                       </span>
                     ) : (
-                      <span style={{ color: '#64748b' }}>0</span>
+                      <span style={{ color: 'var(--color-text-muted)' }}>0</span>
                     )}
                   </td>
                   <td>
@@ -755,7 +755,7 @@ const CallAnalytics = () => {
                         {perf.dismissed}
                       </span>
                     ) : (
-                      <span style={{ color: '#64748b' }}>0</span>
+                      <span style={{ color: 'var(--color-text-muted)' }}>0</span>
                     )}
                   </td>
                   <td>
@@ -764,12 +764,12 @@ const CallAnalytics = () => {
                         {formatNumber(perf.successRate, { maximumFractionDigits: 1 })}%
                       </span>
                     ) : (
-                      <span style={{ color: '#64748b' }}>-</span>
+                      <span style={{ color: 'var(--color-text-muted)' }}>-</span>
                     )}
                   </td>
                   <td>{formatCurrency(perf.totalFee)}</td>
                   <td>
-                    <span style={{ color: '#64748b' }}>-</span>
+                    <span style={{ color: 'var(--color-text-muted)' }}>-</span>
                   </td>
                   <td>
                     {perf.achieved > 0 ? (
@@ -777,7 +777,7 @@ const CallAnalytics = () => {
                         {formatCurrency(perf.achieved)}
                       </span>
                     ) : (
-                      <span style={{ color: '#64748b' }}>{formatCurrency(0)}</span>
+                      <span style={{ color: 'var(--color-text-muted)' }}>{formatCurrency(0)}</span>
                     )}
                   </td>
                 </tr>

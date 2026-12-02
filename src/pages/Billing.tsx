@@ -323,7 +323,7 @@ const Billing = () => {
       case 'Invoice_paid':
         return { class: 'status-invoice-paid', color: '#4CAF50', label: 'Invoice Paid' }
       default:
-        return { class: '', color: '#64748b', label: status }
+        return { class: '', color: 'var(--color-text-muted)', label: status }
     }
   }
 
@@ -683,8 +683,8 @@ const Billing = () => {
           className="stat-card" 
           style={{ 
             background: 'white', 
-            border: '1px solid #e2e8f0', 
-            borderRadius: '0.75rem',
+            border: '1px solid var(--color-border-subtle)', 
+            borderRadius: 'var(--radius-lg)',
             cursor: 'pointer',
             transition: 'all 0.2s ease'
           }}
@@ -693,23 +693,23 @@ const Billing = () => {
             setOverdueOnly(false)
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = '#FFA000'
+            e.currentTarget.style.borderColor = 'var(--color-warning-700)'
             e.currentTarget.style.boxShadow = '0 4px 12px rgba(255, 160, 0, 0.15)'
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.borderColor = '#e2e8f0'
-            e.currentTarget.style.boxShadow = 'none'
+            e.currentTarget.style.borderColor = 'var(--color-border-subtle)'
+            e.currentTarget.style.boxShadow = ''
           }}
         >
-          <div className="stat-icon" style={{ background: '#FFF8E1', color: '#FFA000', borderRadius: '0.5rem', padding: '0.75rem' }}>
+          <div className="stat-icon" style={{ background: 'var(--color-warning-50)', color: 'var(--color-warning-700)', borderRadius: '0.5rem', padding: '0.75rem' }}>
             <Clock size={24} />
           </div>
           <div className="stat-content">
-            <h3 style={{ color: '#FFA000', margin: 0, fontSize: '0.875rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Pending</h3>
-            <p className="stat-value" style={{ color: '#2C3E50', fontSize: '2.5rem', fontWeight: '700', margin: '0.5rem 0 0.25rem 0' }}>
+            <h3 style={{ color: 'var(--color-warning-700)', margin: 0, fontSize: '0.875rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Pending</h3>
+            <p className="stat-value" style={{ color: 'var(--color-text-primary)', fontSize: '2.5rem', fontWeight: '700', margin: '0.5rem 0 0.25rem 0' }}>
               {stats.pending}
             </p>
-            <p style={{ color: '#64748b', fontSize: '0.875rem', fontWeight: '500', margin: 0 }}>
+            <p style={{ color: 'var(--color-text-muted)', fontSize: '0.875rem', fontWeight: '500', margin: 0 }}>
               {formatCurrency(stats.pendingTotal)}
             </p>
           </div>
@@ -719,8 +719,8 @@ const Billing = () => {
           className="stat-card" 
           style={{ 
             background: 'white', 
-            border: '1px solid #e2e8f0', 
-            borderRadius: '0.75rem',
+            border: '1px solid var(--color-border-subtle)', 
+            borderRadius: 'var(--radius-lg)',
             cursor: 'pointer',
             transition: 'all 0.2s ease'
           }}
@@ -729,23 +729,23 @@ const Billing = () => {
             setOverdueOnly(false)
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = '#1976D2'
+            e.currentTarget.style.borderColor = 'var(--color-info-700)'
             e.currentTarget.style.boxShadow = '0 4px 12px rgba(25, 118, 210, 0.15)'
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.borderColor = '#e2e8f0'
-            e.currentTarget.style.boxShadow = 'none'
+            e.currentTarget.style.borderColor = 'var(--color-border-subtle)'
+            e.currentTarget.style.boxShadow = ''
           }}
         >
-          <div className="stat-icon" style={{ background: '#E3F2FD', color: '#1976D2', borderRadius: '0.5rem', padding: '0.75rem' }}>
+          <div className="stat-icon" style={{ background: 'var(--color-info-50)', color: 'var(--color-info-700)', borderRadius: '0.5rem', padding: '0.75rem' }}>
             <Send size={24} />
           </div>
           <div className="stat-content">
-            <h3 style={{ color: '#1976D2', margin: 0, fontSize: '0.875rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Sent</h3>
-            <p className="stat-value" style={{ color: '#2C3E50', fontSize: '2.5rem', fontWeight: '700', margin: '0.5rem 0 0.25rem 0' }}>
+            <h3 style={{ color: 'var(--color-info-700)', margin: 0, fontSize: '0.875rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Sent</h3>
+            <p className="stat-value" style={{ color: 'var(--color-text-primary)', fontSize: '2.5rem', fontWeight: '700', margin: '0.5rem 0 0.25rem 0' }}>
               {stats.sent}
             </p>
-            <p style={{ color: '#64748b', fontSize: '0.875rem', fontWeight: '500', margin: 0 }}>
+            <p style={{ color: 'var(--color-text-muted)', fontSize: '0.875rem', fontWeight: '500', margin: 0 }}>
               {formatCurrency(stats.sentTotal)}
             </p>
           </div>
@@ -755,8 +755,8 @@ const Billing = () => {
           className="stat-card" 
           style={{ 
             background: 'white', 
-            border: '1px solid #e2e8f0', 
-            borderRadius: '0.75rem',
+            border: '1px solid var(--color-border-subtle)', 
+            borderRadius: 'var(--radius-lg)',
             cursor: 'pointer',
             transition: 'all 0.2s ease'
           }}
@@ -765,23 +765,23 @@ const Billing = () => {
             setOverdueOnly(false)
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = '#388E3C'
+            e.currentTarget.style.borderColor = 'var(--color-success-700)'
             e.currentTarget.style.boxShadow = '0 4px 12px rgba(56, 142, 60, 0.15)'
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.borderColor = '#e2e8f0'
-            e.currentTarget.style.boxShadow = 'none'
+            e.currentTarget.style.borderColor = 'var(--color-border-subtle)'
+            e.currentTarget.style.boxShadow = ''
           }}
         >
-          <div className="stat-icon" style={{ background: '#E8F5E9', color: '#388E3C', borderRadius: '0.5rem', padding: '0.75rem' }}>
+          <div className="stat-icon" style={{ background: 'var(--color-success-50)', color: 'var(--color-success-700)', borderRadius: '0.5rem', padding: '0.75rem' }}>
             <CheckCircle size={24} />
           </div>
           <div className="stat-content">
-            <h3 style={{ color: '#388E3C', margin: 0, fontSize: '0.875rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Paid</h3>
-            <p className="stat-value" style={{ color: '#2C3E50', fontSize: '2.5rem', fontWeight: '700', margin: '0.5rem 0 0.25rem 0' }}>
+            <h3 style={{ color: 'var(--color-success-700)', margin: 0, fontSize: '0.875rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Paid</h3>
+            <p className="stat-value" style={{ color: 'var(--color-text-primary)', fontSize: '2.5rem', fontWeight: '700', margin: '0.5rem 0 0.25rem 0' }}>
               {stats.paid}
             </p>
-            <p style={{ color: '#64748b', fontSize: '0.875rem', fontWeight: '500', margin: 0 }}>
+            <p style={{ color: 'var(--color-text-muted)', fontSize: '0.875rem', fontWeight: '500', margin: 0 }}>
               {formatCurrency(stats.paidTotal)}
             </p>
           </div>
@@ -791,8 +791,8 @@ const Billing = () => {
           className="stat-card" 
           style={{ 
             background: 'white', 
-            border: '1px solid #e2e8f0', 
-            borderRadius: '0.75rem',
+            border: '1px solid var(--color-border-subtle)', 
+            borderRadius: 'var(--radius-lg)',
             cursor: 'pointer',
             transition: 'all 0.2s ease'
           }}
@@ -801,23 +801,23 @@ const Billing = () => {
             setOverdueOnly(true)
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = '#D32F2F'
+            e.currentTarget.style.borderColor = 'var(--color-danger-700)'
             e.currentTarget.style.boxShadow = '0 4px 12px rgba(211, 47, 47, 0.15)'
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.borderColor = '#e2e8f0'
-            e.currentTarget.style.boxShadow = 'none'
+            e.currentTarget.style.borderColor = 'var(--color-border-subtle)'
+            e.currentTarget.style.boxShadow = ''
           }}
         >
-          <div className="stat-icon" style={{ background: '#FFEBEE', color: '#D32F2F', borderRadius: '0.5rem', padding: '0.75rem' }}>
+          <div className="stat-icon" style={{ background: 'var(--color-danger-50)', color: 'var(--color-danger-700)', borderRadius: '0.5rem', padding: '0.75rem' }}>
             <AlertCircle size={24} />
           </div>
           <div className="stat-content">
-            <h3 style={{ color: '#D32F2F', margin: 0, fontSize: '0.875rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Overdue</h3>
-            <p className="stat-value" style={{ color: '#2C3E50', fontSize: '2.5rem', fontWeight: '700', margin: '0.5rem 0 0.25rem 0' }}>
+            <h3 style={{ color: 'var(--color-danger-700)', margin: 0, fontSize: '0.875rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Overdue</h3>
+            <p className="stat-value" style={{ color: 'var(--color-text-primary)', fontSize: '2.5rem', fontWeight: '700', margin: '0.5rem 0 0.25rem 0' }}>
               {stats.overdue}
             </p>
-            <p style={{ color: '#64748b', fontSize: '0.875rem', fontWeight: '500', margin: 0 }}>
+            <p style={{ color: 'var(--color-text-muted)', fontSize: '0.875rem', fontWeight: '500', margin: 0 }}>
               {formatCurrency(stats.overdueTotal)}
             </p>
           </div>
@@ -862,13 +862,13 @@ const Billing = () => {
               className={`filter-btn ${overdueOnly ? 'active' : ''}`}
               style={{
                 padding: '0.5rem 1rem',
-                border: overdueOnly ? '1px solid #D32F2F' : '1px solid #e2e8f0',
+                border: overdueOnly ? '1px solid #D32F2F' : '1px solid var(--color-border-subtle)',
                 borderRadius: '0.5rem',
                 cursor: 'pointer',
                 fontSize: '0.875rem',
                 fontWeight: '500',
                 background: 'white',
-                color: overdueOnly ? '#D32F2F' : '#64748b',
+                color: overdueOnly ? 'var(--color-danger-700)' : '#64748b',
                 transition: 'all 0.2s ease'
               }}
             >
@@ -927,7 +927,7 @@ const Billing = () => {
                 return (
                   <tr key={billing.id}>
                     <td>
-                      <div style={{ fontWeight: '500', color: '#2C3E50' }}>
+                      <div style={{ fontWeight: '500', color: 'var(--color-text-primary)' }}>
                         {billing.projectName}
                       </div>
                     </td>
@@ -940,20 +940,7 @@ const Billing = () => {
                       </span>
                     </td>
                     <td>
-                      <span 
-                        className={`status-badge ${statusBadge.class}`}
-                        style={{
-                          backgroundColor: statusBadge.color,
-                          color: 'white',
-                          padding: '0.375rem 0.75rem',
-                          borderRadius: '0.375rem',
-                          fontSize: '0.75rem',
-                          fontWeight: '500',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.25rem'
-                        }}
-                      >
+                      <span className={`status-badge ${statusBadge.class}`}>
                         {statusBadge.label}
                       </span>
                     </td>

@@ -1079,7 +1079,6 @@ const Projects = () => {
           <p className="page-subtitle">
             Ongoing and closed projects — with clients, milestones, billing and tasks
           </p>
-          <p className="page-subtitle">Running projects from granted proposals and services</p>
         </div>
       </div>
 

@@ -21,6 +21,7 @@ import {
 import './Page.css'
 import './Dashboard.css'
 
+import { useAuth } from '../contexts/AuthContext'
 import { isActiveProject, isInProgressProposal, isOpenProposal, isPendingProposal } from '../utils/projectStatus'
 import { parseEuropeanNumber } from '../utils/formatCurrency'
 
@@ -151,6 +152,8 @@ const STALE_MONTHS = 6
 
 const Dashboard = () => {
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const firstName = (user?.name || '').trim().split(/\s+/)[0] || ''
   const [tick, setTick] = useState(0) // se incrementa al recargar datos
 
   // Lee localStorage cada vez que cambia tick
@@ -463,9 +466,10 @@ const Dashboard = () => {
     <div className="page page--dashboard">
       <div className="page-header">
         <div className="page-header-content">
-          <h1 className="page-title">Dashboard</h1>
+          {firstName && <span className="page-greeting">Hi, {firstName}</span>}
+          <h1 className="page-title">Your activity</h1>
           <p className="page-subtitle">
-            Overview of your activity — clients, proposals, services, projects and upcoming deadlines
+            Clients, proposals, services, projects and upcoming deadlines at a glance
           </p>
         </div>
       </div>
@@ -495,9 +499,10 @@ const Dashboard = () => {
         />
         <KpiCard
           icon={<FileEdit size={20} />}
-          label="Proposals"
-          value={stats.proposals.toLocaleString('de-DE')}
+          label="Open proposals"
+          value={stats.openProposals.toLocaleString('de-DE')}
           hint={`${stats.inProgress} in progress · ${stats.pending} pending`}
+          highlight
           onClick={() => navigate('/proposals')}
         />
       </div>
@@ -507,10 +512,10 @@ const Dashboard = () => {
         <section className="dash-stale" aria-labelledby="dash-stale-title">
           <h2 id="dash-stale-title">
             <AlertCircle size={16} />
-            Clientes pendientes de actualizar
+            Clients to update
             <span className="dash-count">{stats.staleClients.length}</span>
           </h2>
-          <p>Han pasado más de {STALE_MONTHS} meses desde su última actualización. Abre la ficha del cliente y añade una nota para ponerlo al día.</p>
+          <p>No changes in more than {STALE_MONTHS} months. Open the client and add a note to bring it up to date.</p>
           <div className="dash-stale-chips">
             {stats.staleClients.map((c) => (
               <Link key={c.id} to={`/customers/${c.id}`} className="dash-chip">

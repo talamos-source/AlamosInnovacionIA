@@ -209,17 +209,17 @@ const OtherAnalytics = () => {
       </div>
 
       <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap' }}>
-        <span style={{ fontWeight: '500', color: '#2C3E50' }}>Filters:</span>
+        <span style={{ fontWeight: '500', color: 'var(--color-text-primary)' }}>Filters:</span>
         <div className="select-wrapper" style={{ position: 'relative' }}>
           <select
             value={yearFilter}
             onChange={(e) => setYearFilter(e.target.value)}
             style={{
               padding: '0.5rem 2.5rem 0.5rem 1rem',
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--color-border-subtle)',
               borderRadius: '0.5rem',
               background: 'white',
-              color: '#2C3E50',
+              color: 'var(--color-text-primary)',
               fontSize: '0.875rem',
               cursor: 'pointer',
               appearance: 'none'
@@ -238,10 +238,10 @@ const OtherAnalytics = () => {
             onChange={(e) => setClientFilter(e.target.value)}
             style={{
               padding: '0.5rem 2.5rem 0.5rem 1rem',
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--color-border-subtle)',
               borderRadius: '0.5rem',
               background: 'white',
-              color: '#2C3E50',
+              color: 'var(--color-text-primary)',
               fontSize: '0.875rem',
               cursor: 'pointer',
               appearance: 'none'
@@ -259,7 +259,7 @@ const OtherAnalytics = () => {
       </div>
 
       <div style={{ marginBottom: '2rem' }}>
-        <h2 style={{ fontSize: '1.25rem', fontWeight: '600', color: '#2C3E50', marginBottom: '1rem' }}>Overview</h2>
+        <h2 style={{ fontSize: '1.25rem', fontWeight: '600', color: 'var(--color-text-primary)', marginBottom: '1rem' }}>Overview</h2>
         <div style={{
           display: 'flex',
           gap: '1rem',
@@ -268,7 +268,7 @@ const OtherAnalytics = () => {
           paddingBottom: '0.5rem'
         }}>
           {[
-            { label: 'Total', value: overview.total, color: '#2C3E50', status: 'All', border: '#8E44AD' },
+            { label: 'Total', value: overview.total, color: 'var(--color-text-primary)', status: 'All', border: '#8E44AD' },
             { label: 'In progress', value: overview.inProgress, color: '#64B5F6', status: 'In progress', border: '#64B5F6' },
             { label: 'Sent', value: overview.sent, color: '#FFD54F', status: 'Offer sent', border: '#FFD54F' },
             { label: 'Granted', value: overview.granted, color: '#81C784', status: 'Granted', border: '#81C784' },
@@ -286,7 +286,7 @@ const OtherAnalytics = () => {
                 onClick={() => setStatusFilter(item.status)}
                 style={{
                   background: 'white',
-                  border: highlight ? `2px solid ${item.border}` : '1px solid #e2e8f0',
+                  border: highlight ? `2px solid ${item.border}` : '1px solid var(--color-border-subtle)',
                   borderRadius: '0.75rem',
                   padding: '1.25rem 1rem',
                   textAlign: 'center',
@@ -309,7 +309,7 @@ const OtherAnalytics = () => {
                 <div style={{
                   fontSize: '0.75rem',
                   fontWeight: '600',
-                  color: '#64748b',
+                  color: 'var(--color-text-muted)',
                   textTransform: 'uppercase',
                   letterSpacing: '0.5px'
                 }}>
@@ -323,13 +323,13 @@ const OtherAnalytics = () => {
 
       <div className="content-section">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-          <h2 style={{ fontSize: '1.25rem', fontWeight: '600', color: '#2C3E50', margin: 0 }}>Performance by Client</h2>
+          <h2 style={{ fontSize: '1.25rem', fontWeight: '600', color: 'var(--color-text-primary)', margin: 0 }}>Performance by Client</h2>
           <span style={{
             padding: '0.25rem 0.75rem',
-            background: '#f8fafc',
+            background: 'var(--color-bg-subtle)',
             borderRadius: '0.5rem',
             fontSize: '0.875rem',
-            color: '#64748b',
+            color: 'var(--color-text-muted)',
             fontWeight: '500'
           }}>
             {tableRows.length} clients
@@ -358,7 +358,7 @@ const OtherAnalytics = () => {
               {tableRows.map(row => (
                 <tr key={row.primaryClientId}>
                   <td>
-                    <div style={{ fontWeight: '500', color: '#2C3E50' }}>
+                    <div style={{ fontWeight: '500', color: 'var(--color-text-primary)' }}>
                       {row.primaryClientName}
                     </div>
                   </td>
@@ -374,7 +374,7 @@ const OtherAnalytics = () => {
                         {formatCurrency(row.achieved)}
                       </span>
                     ) : (
-                      <span style={{ color: '#64748b' }}>{formatCurrency(0)}</span>
+                      <span style={{ color: 'var(--color-text-muted)' }}>{formatCurrency(0)}</span>
                     )}
                   </td>
                 </tr>

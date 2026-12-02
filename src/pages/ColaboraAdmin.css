@@ -80,7 +80,7 @@
 .ca-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ca-bars li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12px; }
 .ca-bars__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ca-bars__track { height: 8px; background: #f1f5f9; border-radius: 4px; overflow: hidden; }
+.ca-bars__track { height: 8px; background: var(--color-bg-muted); border-radius: 4px; overflow: hidden; }
 .ca-bars__fill { display: block; height: 100%; background: #2563eb; border-radius: 4px; }
 .ca-bars__n { font-variant-numeric: tabular-nums; font-weight: 600; }
-.ca-bars__n small { font-weight: 400; color: #64748b; }
+.ca-bars__n small { font-weight: 400; color: var(--color-text-muted); }

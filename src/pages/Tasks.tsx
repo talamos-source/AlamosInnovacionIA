@@ -466,7 +466,6 @@ const Tasks = () => {
           <p className="page-subtitle">
             Follow-up tasks — with priorities, due dates and assignments
           </p>
-          <p className="page-subtitle">Manage all tasks across projects</p>
         </div>
       </div>
 
@@ -530,7 +529,7 @@ const Tasks = () => {
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <div style={{ display: 'flex', gap: '0.25rem', backgroundColor: '#f8fafc', borderRadius: '0.5rem', padding: '0.25rem' }}>
+          <div style={{ display: 'flex', gap: '0.25rem', backgroundColor: 'var(--color-bg-subtle)', borderRadius: '0.5rem', padding: '0.25rem' }}>
             <button
               onClick={() => setViewMode('list')}
               title="List View"
@@ -570,7 +569,7 @@ const Tasks = () => {
           </div>
 
           {viewMode === 'calendar' && (
-            <div style={{ display: 'flex', gap: '0.25rem', backgroundColor: '#f8fafc', borderRadius: '0.5rem', padding: '0.25rem' }}>
+            <div style={{ display: 'flex', gap: '0.25rem', backgroundColor: 'var(--color-bg-subtle)', borderRadius: '0.5rem', padding: '0.25rem' }}>
               <button
                 onClick={() => setCalendarView('week')}
                 style={{
@@ -671,11 +670,11 @@ const Tasks = () => {
                 {filteredTasks.map(task => (
                   <tr key={task.id}>
                     <td>
-                      <div style={{ fontWeight: '500', color: '#2C3E50' }}>
+                      <div style={{ fontWeight: '500', color: 'var(--color-text-primary)' }}>
                         {task.title}
                       </div>
                       {task.description && (
-                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: '0.25rem' }}>
                           {task.description}
                         </div>
                       )}
@@ -727,13 +726,13 @@ const Tasks = () => {
           )
         ) : (
           <div className="calendar-view">
-            <div className="calendar-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', padding: '1rem', background: 'white', borderRadius: '0.5rem', border: '1px solid #e2e8f0' }}>
+            <div className="calendar-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', padding: '1rem', background: 'white', borderRadius: '0.5rem', border: '1px solid var(--color-border-subtle)' }}>
               <button
                 onClick={() => navigateCalendar('prev')}
                 style={{
                   padding: '0.5rem',
                   border: 'none',
-                  background: '#f8fafc',
+                  background: 'var(--color-bg-subtle)',
                   borderRadius: '0.375rem',
                   cursor: 'pointer',
                   display: 'flex',
@@ -743,7 +742,7 @@ const Tasks = () => {
               >
                 <ChevronLeft size={20} />
               </button>
-              <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: '600', color: '#2C3E50' }}>
+              <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: '600', color: 'var(--color-text-primary)' }}>
                 {formatCalendarHeader()}
               </h2>
               <button
@@ -751,7 +750,7 @@ const Tasks = () => {
                 style={{
                   padding: '0.5rem',
                   border: 'none',
-                  background: '#f8fafc',
+                  background: 'var(--color-bg-subtle)',
                   borderRadius: '0.375rem',
                   cursor: 'pointer',
                   display: 'flex',
@@ -764,10 +763,10 @@ const Tasks = () => {
             </div>
 
             {calendarView === 'month' && (
-              <div className="calendar-month" style={{ background: 'white', borderRadius: '0.5rem', padding: '1rem', border: '1px solid #e2e8f0' }}>
+              <div className="calendar-month" style={{ background: 'white', borderRadius: '0.5rem', padding: '1rem', border: '1px solid var(--color-border-subtle)' }}>
                 <div className="calendar-weekdays" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '0.5rem', marginBottom: '0.5rem' }}>
                   {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => (
-                    <div key={day} style={{ padding: '0.75rem', textAlign: 'center', fontWeight: '600', color: '#64748b', fontSize: '0.875rem' }}>
+                    <div key={day} style={{ padding: '0.75rem', textAlign: 'center', fontWeight: '600', color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>
                       {day}
                     </div>
                   ))}
@@ -788,7 +787,7 @@ const Tasks = () => {
                           minHeight: '100px',
                           padding: '0.5rem',
                           background: isCurrentDay ? '#f0f9ff' : 'white',
-                          border: isCurrentDay ? '2px solid #3b82f6' : '1px solid #e2e8f0',
+                          border: isCurrentDay ? '2px solid #3b82f6' : '1px solid var(--color-border-subtle)',
                           borderRadius: '0.5rem',
                           opacity: isCurrentMonth ? 1 : 0.4
                         }}
@@ -823,7 +822,7 @@ const Tasks = () => {
                             </div>
                           ))}
                           {dayTasks.length > 3 && (
-                            <div style={{ fontSize: '0.75rem', color: '#64748b', padding: '0.25rem' }}>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', padding: '0.25rem' }}>
                               +{dayTasks.length - 3} more
                             </div>
                           )}
@@ -836,10 +835,10 @@ const Tasks = () => {
             )}
 
             {calendarView === 'week' && (
-              <div className="calendar-week" style={{ background: 'white', borderRadius: '0.5rem', padding: '1rem', border: '1px solid #e2e8f0' }}>
+              <div className="calendar-week" style={{ background: 'white', borderRadius: '0.5rem', padding: '1rem', border: '1px solid var(--color-border-subtle)' }}>
                 <div className="calendar-weekdays" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '0.5rem', marginBottom: '0.5rem' }}>
                   {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => (
-                    <div key={day} style={{ padding: '0.75rem', textAlign: 'center', fontWeight: '600', color: '#64748b', fontSize: '0.875rem' }}>
+                    <div key={day} style={{ padding: '0.75rem', textAlign: 'center', fontWeight: '600', color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>
                       {day}
                     </div>
                   ))}
@@ -857,7 +856,7 @@ const Tasks = () => {
                           minHeight: '200px',
                           padding: '0.75rem',
                           background: isCurrentDay ? '#f0f9ff' : 'white',
-                          border: isCurrentDay ? '2px solid #3b82f6' : '1px solid #e2e8f0',
+                          border: isCurrentDay ? '2px solid #3b82f6' : '1px solid var(--color-border-subtle)',
                           borderRadius: '0.5rem'
                         }}
                       >
@@ -896,7 +895,7 @@ const Tasks = () => {
             )}
 
             {calendarView === 'year' && (
-              <div className="calendar-year" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', background: 'white', borderRadius: '0.5rem', padding: '1rem', border: '1px solid #e2e8f0' }}>
+              <div className="calendar-year" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', background: 'white', borderRadius: '0.5rem', padding: '1rem', border: '1px solid var(--color-border-subtle)' }}>
                 {getYearMonths(currentDate).map((month: Date) => {
                   const monthTasks = filteredTasks.filter((task: any) => {
                     const taskDate = new Date(task.dueDate)
@@ -910,11 +909,11 @@ const Tasks = () => {
                       style={{
                         padding: '1rem',
                         background: 'white',
-                        border: '1px solid #e2e8f0',
+                        border: '1px solid var(--color-border-subtle)',
                         borderRadius: '0.5rem'
                       }}
                     >
-                      <div style={{ fontWeight: '600', color: '#2C3E50', marginBottom: '0.75rem', fontSize: '1rem' }}>
+                      <div style={{ fontWeight: '600', color: 'var(--color-text-primary)', marginBottom: '0.75rem', fontSize: '1rem' }}>
                         {months[month.getMonth()]} {month.getFullYear()}
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -935,7 +934,7 @@ const Tasks = () => {
                           </div>
                         ))}
                         {monthTasks.length > 5 && (
-                          <div style={{ fontSize: '0.75rem', color: '#64748b', padding: '0.25rem' }}>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', padding: '0.25rem' }}>
                             +{monthTasks.length - 5} more tasks
                           </div>
                         )}

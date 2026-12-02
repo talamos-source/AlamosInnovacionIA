@@ -153,7 +153,7 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
             marginTop: '0.75rem',
             background: 'none',
             border: 'none',
-            color: '#2C3E50',
+            color: 'var(--color-text-primary)',
             cursor: 'pointer',
             fontSize: '0.875rem'
           }}
@@ -183,7 +183,7 @@ const LoginModal = ({ isOpen, onClose }: LoginModalProps) => {
             Continue with Google
           </button>
           {!isGoogleOAuthEnabled && (
-            <p style={{ fontSize: '0.75rem', color: '#64748b', textAlign: 'center', marginTop: '0.5rem' }}>
+            <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', textAlign: 'center', marginTop: '0.5rem' }}>
               Para habilitar Google login, crea un archivo <code>.env</code> con <code>VITE_GOOGLE_CLIENT_ID</code>
             </p>
           )}

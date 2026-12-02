@@ -137,7 +137,7 @@ const LoginPage = () => {
                 style={{
                   display: 'inline-block',
                   marginTop: '0.75rem',
-                  color: '#2C3E50',
+                  color: 'var(--color-text-primary)',
                   fontSize: '0.875rem',
                   textDecoration: 'none'
                 }}
@@ -167,7 +167,7 @@ const LoginPage = () => {
           </button>
 
           {!isGoogleOAuthEnabled && (
-            <p style={{ fontSize: '0.75rem', color: '#64748b', textAlign: 'center', marginTop: '0.5rem' }}>
+            <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', textAlign: 'center', marginTop: '0.5rem' }}>
               Para habilitar Google login, crea un archivo <code>.env</code> con <code>VITE_GOOGLE_CLIENT_ID</code>
             </p>
           )}

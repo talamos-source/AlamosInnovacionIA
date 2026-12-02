@@ -240,7 +240,6 @@ const OtherServices = () => {
           <p className="page-subtitle">
             Additional services outside of proposals — mentoring, training, ad-hoc consulting
           </p>
-          <p className="page-subtitle">Additional services</p>
         </div>
       </div>
 
