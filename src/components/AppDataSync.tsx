@@ -8,6 +8,7 @@ import {
   mergeSnapshot,
   countSnapshotEntities,
 } from '../utils/appData'
+import { endHistoricProjects } from '../utils/projectStatus'
 
 type AppDataResponse = {
   data: Record<string, string> | null
@@ -187,6 +188,15 @@ const AppDataSync = () => {
         snapshotRef.current = JSON.stringify(localSnapshot)
       } catch (error) {
         console.error('[Sync] initialize exception:', error)
+      } finally {
+        // Proyectos creados a partir de concesiones antiguas (importadas) → cerrados.
+        // Una sola vez por proyecto; los cambios se sincronizan como cualquier otro.
+        try {
+          const ended = endHistoricProjects()
+          if (ended > 0) console.log(`[Sync] ${ended} proyectos históricos marcados como cerrados (Ended)`)
+        } catch (err) {
+          console.warn('[Sync] endHistoricProjects failed:', err)
+        }
       }
     }
 

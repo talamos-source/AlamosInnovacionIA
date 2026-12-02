@@ -16,6 +16,7 @@ import {
 import './Page.css'
 import './Dashboard.css'
 
+import { isActiveProject, isInProgressProposal, isOpenProposal, isPendingProposal } from '../utils/projectStatus'
 /* ============================================================
    Tipos mínimos para parsear localStorage
    ============================================================ */
@@ -254,12 +255,10 @@ const Dashboard = () => {
      ---------------------------------------------------------- */
 
   const kpis = useMemo(() => {
-    const activeProposals = data.proposals.filter(
-      (p) => !['Lost', 'Closed', 'Cancelled', 'Rejected'].includes(p.status || '')
-    )
-    const activeProjects = data.projects.filter(
-      (p) => !['Completed', 'Cancelled', 'Closed'].includes(p.status || '')
-    )
+    // Propuestas activas = en preparación (In Progress) o presentadas y pendientes de
+    // resolución (Pending). Granted y Dismissed ya están resueltas (antes contaban todas).
+    const activeProposals = data.proposals.filter((p) => isOpenProposal(p.status))
+    const activeProjects = data.projects.filter((p) => isActiveProject(p.status))
     const potentialFees =
       activeProposals.reduce((sum, p) => sum + parseAmount(p.fee), 0) +
       activeProjects.reduce((sum, p) => sum + parseAmount(p.fee), 0)
@@ -267,6 +266,8 @@ const Dashboard = () => {
     return {
       customersCount: data.customers.length,
       activeProposalsCount: activeProposals.length,
+      inProgressCount: activeProposals.filter((p) => isInProgressProposal(p.status)).length,
+      pendingCount: activeProposals.filter((p) => isPendingProposal(p.status)).length,
       activeProjectsCount: activeProjects.length,
       potentialFees,
     }
@@ -278,7 +279,7 @@ const Dashboard = () => {
 
   const pipeline = useMemo(() => {
     const proposalRows = data.proposals
-      .filter((p) => !['Lost', 'Closed', 'Cancelled', 'Rejected'].includes(p.status || ''))
+      .filter((p) => isOpenProposal(p.status))
       .map((p) => ({
         id: p.id,
         type: 'Proposal' as const,
@@ -289,7 +290,7 @@ const Dashboard = () => {
       }))
 
     const projectRows = data.projects
-      .filter((p) => !['Completed', 'Cancelled', 'Closed'].includes(p.status || ''))
+      .filter((p) => isActiveProject(p.status))
       .map((p) => ({
         id: p.id,
         type: 'Project' as const,
@@ -367,7 +368,7 @@ const Dashboard = () => {
           icon={<FileText size={20} />}
           label="Active proposals"
           value={kpis.activeProposalsCount.toString()}
-          hint="proposals in progress"
+          hint={`${kpis.inProgressCount} in progress · ${kpis.pendingCount} awaiting decision`}
           onClick={() => navigate('/proposals')}
         />
         <KpiCard

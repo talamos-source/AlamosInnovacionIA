@@ -6,6 +6,7 @@ import Modal from '../components/Modal'
 import DateInput from '../components/DateInput'
 import SearchableSelect from '../components/SearchableSelect'
 import { persistAppData } from '../utils/appData'
+import { initialProjectStatus } from '../utils/projectStatus'
 import { useAuth } from '../contexts/AuthContext'
 import './Page.css'
 import './SharedTableLayout.css'
@@ -31,6 +32,9 @@ interface Project {
   createdAt: string
   billingSchedule?: BillingItem[]
   tasks?: Task[]
+  /** Revisado una vez por si era una concesión antigua (ver utils/projectStatus) */
+  historicCheckedAt?: string
+  autoEnded?: boolean
 }
 
 interface BillingItem {
@@ -254,8 +258,10 @@ const Projects = () => {
             secondaryClients: proposal.secondaryClients,
             budgetFunding: proposal.budgetFunding,
             fee: proposal.fee,
-            status: 'Ongoing',
+            // Concesiones de convocatorias antiguas (p. ej. importadas) se crean ya cerradas
+            status: initialProjectStatus(callData?.year, proposal.call, proposal.proposal),
             startDate: new Date().toISOString().split('T')[0],
+            historicCheckedAt: new Date().toISOString(),
             createdAt: new Date().toISOString()
           })
         }
@@ -338,8 +344,10 @@ const Projects = () => {
               secondaryClients: proposal.secondaryClients,
               budgetFunding: proposal.budgetFunding,
               fee: proposal.fee,
-              status: 'Ongoing',
+              // Concesiones de convocatorias antiguas (p. ej. importadas) se crean ya cerradas
+              status: initialProjectStatus(callData?.year, proposal.call, proposal.proposal),
               startDate: new Date().toISOString().split('T')[0],
+              historicCheckedAt: new Date().toISOString(),
               billingSchedule: [],
               tasks: [],
               createdAt: new Date().toISOString()
