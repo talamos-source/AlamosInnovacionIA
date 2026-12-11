@@ -59,8 +59,8 @@ type StoredProject = {
 }
 
 /**
- * Proyectos creados automáticamente a partir de propuestas concedidas antiguas (importadas):
- * los de convocatorias históricas pasan de «Ongoing» a «Ended». Cada proyecto se revisa
+ * Proyectos creados automáticamente a partir de propuestas o servicios concedidos antiguos
+ * (importados): los de 2023 o antes pasan de «Ongoing» a «Ended». Cada proyecto se revisa
  * una sola vez (historicCheckedAt): si luego lo reabres a mano, no se vuelve a tocar.
  * Devuelve cuántos proyectos se han cerrado.
  */
@@ -79,7 +79,7 @@ export const endHistoricProjects = (now = new Date()): number => {
   let reviewed = 0
   let ended = 0
   const next = list.map((p) => {
-    if (!p || p.source !== 'proposal' || p.historicCheckedAt) return p
+    if (!p || (p.source !== 'proposal' && p.source !== 'service') || p.historicCheckedAt) return p
     reviewed++
     const historic = p.status === 'Ongoing' && isHistoricYear(latestYear(p.callYear, p.call, p.title), now)
     if (!historic) return { ...p, historicCheckedAt: stamp }

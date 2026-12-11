@@ -17,7 +17,8 @@ export interface RoadmapTimelineHandle {
 interface Recommendation {
   callId: string
   title: string
-  source: 'EU_PORTAL' | 'BDNS'
+  /** MANUAL = añadida en Discovery con «Add by link». */
+  source: 'EU_PORTAL' | 'BDNS' | 'MANUAL'
   fitScore: number
   reasoning: string
   recommendedMonth: string  // YYYY-MM
@@ -391,8 +392,8 @@ const RoadmapTimeline = forwardRef<RoadmapTimelineHandle, Props>(({ recommendati
         ctx.fillText(titleTrim, cardX + 60 * scale, cy + 8 * scale)
 
         // Meta line: source badge + fit + apply + budget
-        const sourceLabel = rec.source === 'EU_PORTAL' ? 'EU Portal' : 'BDNS Spain'
-        const sourceColor = rec.source === 'EU_PORTAL' ? '#A78BC9' : '#3D1E66'
+        const sourceLabel = rec.source === 'EU_PORTAL' ? 'EU Portal' : rec.source === 'MANUAL' ? 'Added by link' : 'BDNS Spain'
+        const sourceColor = rec.source === 'EU_PORTAL' ? '#A78BC9' : rec.source === 'MANUAL' ? '#6F5A8C' : '#3D1E66'
         const applyStr = rec.date.toLocaleString('en-US', { month: 'short', year: 'numeric' })
         const budget = rec.estimatedFundingRange && rec.estimatedFundingRange !== '—'
           ? rec.estimatedFundingRange : 'Budget n/a'
@@ -709,7 +710,7 @@ const RoadmapTimeline = forwardRef<RoadmapTimelineHandle, Props>(({ recommendati
               <div className="rt-tooltip-header">
                 <span className="rt-tooltip-priority">#{rec.priorityOrder}</span>
                 <span className={`rt-tooltip-source rt-tooltip-source--${rec.source.toLowerCase()}`}>
-                  {rec.source === 'EU_PORTAL' ? 'EU' : 'ES'}
+                  {rec.source === 'EU_PORTAL' ? 'EU' : rec.source === 'MANUAL' ? 'Link' : 'ES'}
                 </span>
                 <span className="rt-tooltip-fit">Fit {rec.fitScore}</span>
               </div>

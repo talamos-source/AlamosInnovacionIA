@@ -1,5 +1,11 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { GoogleOAuthProvider } from '@react-oauth/google'
+import {
+  APP_DATA_SYNC_APPLIED_EVENT,
+  APP_DATA_BEFORE_VIEWS_REFRESH_EVENT,
+  APP_DATA_VIEWS_REFRESHED_EVENT,
+} from './utils/appData'
 import { AuthProvider } from './contexts/AuthContext'
 import Layout from './components/Layout'
 import AppDataSync from './components/AppDataSync'
@@ -37,8 +43,61 @@ import { useAuth } from './contexts/AuthContext'
 // Create a .env file in the root directory with: VITE_GOOGLE_CLIENT_ID=your-client-id
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
 
+/** ¿Está la persona editando algo? (una ventana abierta o un campo con el foco) */
+const isEditing = () => {
+  if (document.querySelector('[class*="overlay"]:not(.sidebar-overlay), .modal-content')) return true
+  const el = document.activeElement as HTMLElement | null
+  if (!el || el === document.body) return false
+  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable
+}
+
+/**
+ * Cada pantalla guarda su propia copia de los datos en memoria. Cuando se fusionan cambios hechos
+ * en otro navegador (u otra pestaña):
+ * · al abrir el CRM, si no se está editando nada, la pantalla se recarga sola;
+ * · después, se avisa con un botón «Refresh view» (nunca se recarga sola: se podría perder lo que
+ *   se está escribiendo o el resultado de una IA en curso). Mientras tanto, lo que guarde la
+ *   pantalla se fusiona con lo nuevo sin perder nada (guards en utils/syncEngine).
+ * · al cambiar de pantalla, la nueva ya lee los datos actuales.
+ */
+const useRemoteChangesRefresh = () => {
+  const location = useLocation()
+  const [generation, setGeneration] = useState(0)
+  const [pending, setPending] = useState(false)
+
+  const refresh = useCallback(() => {
+    window.dispatchEvent(new Event(APP_DATA_BEFORE_VIEWS_REFRESH_EVENT))
+    setPending(false)
+    setGeneration((g) => g + 1)
+  }, [])
+
+  useEffect(() => {
+    const onApplied = (e: Event) => {
+      const source = (e as CustomEvent<{ source?: string }>).detail?.source
+      if (source === 'init' && !isEditing()) refresh()
+      else setPending(true)
+    }
+    window.addEventListener(APP_DATA_SYNC_APPLIED_EVENT, onApplied)
+    return () => window.removeEventListener(APP_DATA_SYNC_APPLIED_EVENT, onApplied)
+  }, [refresh])
+
+  useEffect(() => {
+    setPending(false)
+    window.dispatchEvent(new CustomEvent(APP_DATA_VIEWS_REFRESHED_EVENT, { detail: { reason: 'route' } }))
+  }, [location.pathname])
+
+  useEffect(() => {
+    if (generation > 0) {
+      window.dispatchEvent(new CustomEvent(APP_DATA_VIEWS_REFRESHED_EVENT, { detail: { reason: 'remote' } }))
+    }
+  }, [generation])
+
+  return { generation, pending, refresh }
+}
+
 const AppRoutes = () => {
   const { isAuthenticated, user } = useAuth()
+  const { generation, pending: syncPending, refresh: refreshViews } = useRemoteChangesRefresh()
 
   if (!isAuthenticated) {
     return (
@@ -53,8 +112,8 @@ const AppRoutes = () => {
   const homeRoute = isCustomer ? '/projects' : '/'
 
   return (
-    <Layout>
-      <Routes>
+    <Layout syncPending={syncPending} onSyncRefresh={refreshViews}>
+      <Routes key={generation}>
         <Route path="/" element={isCustomer ? <Navigate to="/projects" replace /> : <Dashboard />} />
         <Route path="/customers" element={isCustomer ? <Navigate to="/projects" replace /> : <Customers />} />
         <Route path="/customers/:id" element={isCustomer ? <Navigate to="/projects" replace /> : <CustomerDetail />} />

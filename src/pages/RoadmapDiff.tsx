@@ -284,8 +284,8 @@ const UnchangedSection = ({ unchanged }: { unchanged: DiffableRec[] }) => {
 }
 
 /* ---- Helpers locales ---- */
-const sourceLabel = (s: 'EU_PORTAL' | 'BDNS'): string =>
-  s === 'EU_PORTAL' ? 'EU Portal' : 'BDNS España'
+const sourceLabel = (s: 'EU_PORTAL' | 'BDNS' | 'MANUAL'): string =>
+  s === 'EU_PORTAL' ? 'EU Portal' : s === 'MANUAL' ? 'Añadida por enlace' : 'BDNS España'
 
 const formatMonth = (m: string): string => {
   if (!m || !/^\d{4}-\d{2}$/.test(m)) return '—'

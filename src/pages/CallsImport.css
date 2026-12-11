@@ -253,6 +253,7 @@
 }
 .ci-source-eu_portal { background: #A78BC9; }
 .ci-source-bdns      { background: #3D1E66; }
+.ci-source-manual    { background: #6F5A8C; }
 .ci-org-tag {
   padding: 2px 8px;
   border-radius: var(--radius-sm);

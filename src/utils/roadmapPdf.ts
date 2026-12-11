@@ -20,7 +20,7 @@ import alamosLogoUrl from '../assets/pptx/alamos-logo.png'
 export interface PdfRecommendation {
   callId: string
   title: string
-  source: 'EU_PORTAL' | 'BDNS'
+  source: 'EU_PORTAL' | 'BDNS' | 'MANUAL'
   fitScore: number
   reasoning: string
   recommendedMonth: string
@@ -102,8 +102,8 @@ function formatApply(monthStr: string): string {
   return d.toLocaleString('es-ES', { month: 'long', year: 'numeric' })
 }
 
-function sourceLabel(s: 'EU_PORTAL' | 'BDNS'): string {
-  return s === 'EU_PORTAL' ? 'EU Portal' : 'BDNS España'
+function sourceLabel(s: 'EU_PORTAL' | 'BDNS' | 'MANUAL'): string {
+  return s === 'EU_PORTAL' ? 'EU Portal' : s === 'MANUAL' ? 'Añadida por enlace' : 'BDNS España'
 }
 
 /** Pinta el background con watermark + logo + footer en página actual */

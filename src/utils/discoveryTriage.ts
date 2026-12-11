@@ -11,6 +11,8 @@
      1. Concesión directa detectada (reglas o IA) → excluded + flag direct
      2. Cualificación IA (solo BDNS) → manda sobre las reglas
      3. Reglas: EU por programa, BDNS por rdiScore del backend
+   Las añadidas a mano con «Add by link» (source MANUAL) van siempre
+   a High: si alguien se molestó en pegarla, es relevante.
    ============================================================ */
 
 export type TriageBand = 'high' | 'medium' | 'unscored' | 'low' | 'excluded'
@@ -55,6 +57,9 @@ const norm = (s?: string): string =>
 export function ambitoOf(call: TriageInput): Ambito {
   if (call.source === 'EU_PORTAL') return 'EU'
   if (call.geographicScope === 'Regional') return 'REGIONAL'
+  if (call.source === 'MANUAL') {
+    return call.geographicScope === 'European' || call.geographicScope === 'International' ? 'EU' : 'NACIONAL'
+  }
   const parts = (call.program || '').split(' · ')
   const nivel1 = norm(parts[parts.length - 1])
   if (nivel1.startsWith('autonom') || nivel1.startsWith('local') || nivel1.includes('comunidad autonoma')) {
@@ -73,6 +78,11 @@ export const AMBITO_LABEL: Record<Ambito, string> = {
 export function organismLine(call: TriageInput): string {
   if (call.source === 'EU_PORTAL') {
     return [call.program, call.typeOfAction, call.externalId].filter(Boolean).join(' · ')
+  }
+  if (call.source === 'MANUAL') {
+    const body = call.fundingBody || ''
+    const prog = call.program && call.program !== body ? call.program : ''
+    return [body, prog, call.typeOfAction].filter(Boolean).join(' · ')
   }
   const parts = (call.program || call.fundingBody || '').split(' · ').filter(Boolean)
   return parts.join(' — ')
@@ -105,7 +115,7 @@ export function detectDirectAward(call: TriageInput): { isDirect: boolean; reaso
   if (call.aiDirectAward) {
     return { isDirect: true, reason: 'Concesión directa o beneficiario predeterminado (detectado por IA)' }
   }
-  if (call.source === 'EU_PORTAL') return { isDirect: false }
+  if (call.source === 'EU_PORTAL' || call.source === 'MANUAL') return { isDirect: false }
   const text = `${norm(call.title)} ${norm(call.typeOfAction)}`
   const openCall = OPEN_CALL_RE.test(text)
   // Si el texto habla de convocar/bases reguladoras y NO de concesión directa,
@@ -194,6 +204,10 @@ export function ruleBand(call: TriageInput): { band: TriageBand; reason: string 
       return { band: 'medium', reason: `Programa UE con encaje parcial en I+D+i (${label}): revisar si hay componente de innovación` }
     }
     return { band: 'low', reason: `Programa UE fuera del foco I+D+i (${label})` }
+  }
+
+  if (call.source === 'MANUAL') {
+    return { band: 'high', reason: 'Añadida por enlace (Add by link): va directa a revisión' }
   }
 
   // BDNS — usamos el rdiScore que calcula el backend (organismos + keywords)

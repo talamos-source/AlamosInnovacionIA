@@ -32,7 +32,8 @@ export interface FichaMetaForImport {
 
 export interface DiscoveryItemForImport {
   externalId: string
-  source: 'EU_PORTAL' | 'BDNS'
+  /** MANUAL = añadida en Discovery con «Add by link». */
+  source: 'EU_PORTAL' | 'BDNS' | 'MANUAL'
   title: string
   fundingBody?: string
   program?: string
@@ -359,6 +360,8 @@ export function mapDiscoveryToCall(c: DiscoveryItemForImport): MappedCall {
     eligibleCountries: [],
     eligibleRegion: c.region ? [c.region] : [],
     additionalRequirements: reqLines.join('\n').trim(),
-    internalNotes: `[Importado de Discovery · ${c.source === 'EU_PORTAL' ? 'EU Funding Portal' : 'BDNS España'} · ID ${c.externalId}]`,
+    internalNotes: c.source === 'MANUAL'
+      ? `[Importado de Discovery · añadida por enlace · ${sourceUrl}]`
+      : `[Importado de Discovery · ${c.source === 'EU_PORTAL' ? 'EU Funding Portal' : 'BDNS España'} · ID ${c.externalId}]`,
   }
 }

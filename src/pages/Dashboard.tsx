@@ -23,6 +23,7 @@ import './Dashboard.css'
 
 import { useAuth } from '../contexts/AuthContext'
 import { isActiveProject, isInProgressProposal, isOpenProposal, isPendingProposal } from '../utils/projectStatus'
+import { isOpenService, isPendingService } from '../utils/serviceProjects'
 import { parseEuropeanNumber } from '../utils/formatCurrency'
 
 /* ============================================================
@@ -237,7 +238,7 @@ const Dashboard = () => {
         customerId: string
         roadmapId: string
         title: string
-        source: 'EU_PORTAL' | 'BDNS'
+        source: 'EU_PORTAL' | 'BDNS' | 'MANUAL'
         fitScore: number
         priorityOrder: number
         closeDate: Date
@@ -367,20 +368,20 @@ const Dashboard = () => {
     [data.proposals, customerName]
   )
 
-  // Otros servicios: «In progress» y «Offer sent» (pendiente de respuesta). Los más recientes primero.
+  // Otros servicios: In Progress y Pending (mismo ciclo que las propuestas). Los más recientes primero.
   const openServices = useMemo(
     () =>
       [...data.services]
         .reverse()
-        .filter((s) => ['in progress', 'offer sent', 'pending'].includes((s.status || '').trim().toLowerCase()))
+        .filter((s) => isOpenService(s.status))
         .map((s) => {
-          const pendingOffer = (s.status || '').trim().toLowerCase() !== 'in progress'
+          const pending = isPendingService(s.status)
           return {
             id: s.id,
             title: s.title || s.service || 'Untitled',
             subtitle: [customerName(s.primaryClient), s.service].filter(Boolean).join(' · '),
-            status: pendingOffer ? 'Offer sent' : 'In progress',
-            tone: pendingOffer ? 'warning' : 'brand',
+            status: pending ? 'Pending' : 'In Progress',
+            tone: pending ? 'warning' : 'brand',
             amount: 0,
             fee: parseAmount(s.fee),
             link: '/other-services',
@@ -557,7 +558,7 @@ const Dashboard = () => {
                   </div>
                   <p className="dashboard-deadline-call">{item.title}</p>
                   <p className="dashboard-deadline-meta">
-                    {item.source === 'EU_PORTAL' ? 'EU Portal' : 'BDNS'}
+                    {item.source === 'EU_PORTAL' ? 'EU Portal' : item.source === 'MANUAL' ? 'Added by link' : 'BDNS'}
                     {item.program && <> · {item.program}</>}
                     {' · '}
                     Cierra el {item.closeDate.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -670,7 +671,7 @@ const Dashboard = () => {
         <DashPanel
           icon={<Brain size={18} />}
           title="Other services"
-          subtitle="In progress or offer sent"
+          subtitle="In progress or pending"
           count={openServices.length}
           viewAll="/other-services"
           rows={openServices.slice(0, PANEL_ROWS)}

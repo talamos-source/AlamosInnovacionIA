@@ -774,6 +774,10 @@
   background-color: #c8102e;
   color: white;
 }
+.rm-source-badge--manual {
+  background-color: #6F5A8C;
+  color: white;
+}
 
 .rm-fit-score {
   flex: 0 0 auto;

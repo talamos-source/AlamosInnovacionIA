@@ -469,7 +469,8 @@
   color: var(--color-text-muted);
 }
 
-:where(.layout) .proposal-fee {
+:where(.layout) .proposal-fee,
+:where(.layout) .prj-cell-fee {
   color: var(--color-success-700);
 }
 
@@ -525,6 +526,7 @@
 
 :where(.layout) .status-badge,
 :where(.layout) .category-badge,
+:where(.layout) .service-badge,
 :where(.layout) .status-success,
 :where(.layout) .status-alert,
 :where(.layout) .scope-international,
@@ -616,6 +618,12 @@
 :where(.layout) .service-tax-credit {
   background-color: var(--color-pink-50);
   color: var(--color-pink-700);
+}
+
+/* Evaluación: tinta suave */
+:where(.layout) .service-evaluation {
+  background-color: #ECE8F2;
+  color: var(--color-ink);
 }
 
 /* Atención */

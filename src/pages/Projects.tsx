@@ -6,7 +6,7 @@ import Modal from '../components/Modal'
 import DateInput from '../components/DateInput'
 import SearchableSelect from '../components/SearchableSelect'
 import { persistAppData } from '../utils/appData'
-import { initialProjectStatus } from '../utils/projectStatus'
+import { ensureProjectsFromGranted } from '../utils/serviceProjects'
 import { useAuth } from '../contexts/AuthContext'
 import './Page.css'
 import './SharedTableLayout.css'
@@ -56,31 +56,20 @@ interface Task {
   status?: 'Pending' | 'In progress' | 'Completed'
 }
 
-interface Proposal {
-  id: string
-  proposal: string
-  call: string
-  callId: string
-  primaryClients: string[]
-  secondaryClients: string[]
-  budgetFunding: string
-  fee: string
-  status: string
-}
-
-interface Service {
-  id: string
-  title: string
-  primaryClient: string
-  secondaryClient?: string
-  service: string
-  fee: string
-  status: string
-}
-
 interface Customer {
   id: string
   name: string
+}
+
+const readStoredProjects = (): Project[] => {
+  try {
+    const saved = localStorage.getItem('projects')
+    const parsed = saved ? JSON.parse(saved) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch (error) {
+    console.error('Error loading projects:', error)
+    return []
+  }
 }
 
 const Projects = () => {
@@ -106,26 +95,6 @@ const Projects = () => {
   }, [searchParams])
 
   // Load data from localStorage
-  const loadProposals = (): Proposal[] => {
-    try {
-      const saved = localStorage.getItem('proposals')
-      return saved ? JSON.parse(saved) : []
-    } catch (error) {
-      console.error('Error loading proposals:', error)
-      return []
-    }
-  }
-
-  const loadServices = (): Service[] => {
-    try {
-      const saved = localStorage.getItem('otherServices')
-      return saved ? JSON.parse(saved) : []
-    } catch (error) {
-      console.error('Error loading services:', error)
-      return []
-    }
-  }
-
   const loadCalls = (): Array<{ id: string; name: string; fundingBody?: string; year?: string }> => {
     try {
       const saved = localStorage.getItem('calls')
@@ -146,7 +115,7 @@ const Projects = () => {
     }
   }
 
-  const [projects, setProjects] = useState<Project[]>([])
+  const [projects, setProjects] = useState<Project[]>(readStoredProjects)
   const [calls] = useState(loadCalls())
   const [customers] = useState(loadCustomers())
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
@@ -220,190 +189,28 @@ const Projects = () => {
     return client ? client.name : clientId
   }
 
-  // Load existing projects or auto-generate from Granted proposals and services
+  // Proyectos de lo concedido (propuestas y servicios) + recarga periódica de la lista.
+  // La creación es común a todo el CRM (utils/serviceProjects): mismos campos y estados.
   useEffect(() => {
-    const loadProjects = (): Project[] => {
+    const refresh = () => {
       try {
-        const saved = localStorage.getItem('projects')
-        return saved ? JSON.parse(saved) : []
+        ensureProjectsFromGranted()
       } catch (error) {
-        console.error('Error loading projects:', error)
-        return []
+        console.error('Error creating projects from granted items:', error)
       }
+      setProjects(readStoredProjects())
     }
 
-    const proposals = loadProposals()
-    const services = loadServices()
-    const existingProjects = loadProjects()
-    const existingProjectIds = new Set(existingProjects.map(p => p.id))
-    const newProjects: Project[] = []
-
-    // Create projects from Granted proposals that don't exist yet
-    proposals
-      .filter(p => p.status === 'Granted')
-      .forEach(proposal => {
-        const projectId = `proposal-${proposal.id}`
-        if (!existingProjectIds.has(projectId)) {
-          const callData = calls.find(c => c.id === proposal.callId)
-          newProjects.push({
-            id: projectId,
-            title: proposal.proposal,
-            source: 'proposal',
-            sourceId: proposal.id,
-            call: proposal.call,
-            callId: proposal.callId,
-            callYear: callData?.year || '',
-            fundingBody: callData?.fundingBody || '',
-            primaryClients: proposal.primaryClients,
-            secondaryClients: proposal.secondaryClients,
-            budgetFunding: proposal.budgetFunding,
-            fee: proposal.fee,
-            // Concesiones de convocatorias antiguas (p. ej. importadas) se crean ya cerradas
-            status: initialProjectStatus(callData?.year, proposal.call, proposal.proposal),
-            startDate: new Date().toISOString().split('T')[0],
-            historicCheckedAt: new Date().toISOString(),
-            createdAt: new Date().toISOString()
-          })
-        }
-      })
-
-    // Create projects from Granted services that don't exist yet
-    services
-      .filter(s => s.status === 'Granted')
-      .forEach(service => {
-        const projectId = `service-${service.id}`
-        if (!existingProjectIds.has(projectId)) {
-          newProjects.push({
-            id: projectId,
-            title: service.title,
-            source: 'service',
-            sourceId: service.id,
-            service: service.service,
-            primaryClients: [service.primaryClient],
-            secondaryClients: service.secondaryClient ? [service.secondaryClient] : undefined,
-            fee: service.fee,
-            status: 'Ongoing',
-            startDate: new Date().toISOString().split('T')[0],
-            createdAt: new Date().toISOString()
-          })
-        }
-      })
-
-    // Merge existing projects with new ones
-    const allProjects = [...existingProjects, ...newProjects]
-
-    // Save to localStorage only if there are new projects
-    if (newProjects.length > 0) {
-      try {
-        persistAppData('projects', JSON.stringify(allProjects))
-      } catch (error) {
-        console.error('Error saving projects:', error)
-      }
-    }
-
-    setProjects(allProjects)
-  }, [])
-
-  // Reload projects when proposals or services change (only add new ones, preserve existing)
-  useEffect(() => {
-    const handleStorageChange = () => {
-      const loadProjects = (): Project[] => {
-        try {
-          const saved = localStorage.getItem('projects')
-          return saved ? JSON.parse(saved) : []
-        } catch (error) {
-          console.error('Error loading projects:', error)
-          return []
-        }
-      }
-
-      const proposals = loadProposals()
-      const services = loadServices()
-      const existingProjects = loadProjects()
-      const existingProjectIds = new Set(existingProjects.map(p => p.id))
-      const newProjects: Project[] = []
-
-      // Create projects from Granted proposals that don't exist yet
-      proposals
-        .filter(p => p.status === 'Granted')
-        .forEach(proposal => {
-          const projectId = `proposal-${proposal.id}`
-          if (!existingProjectIds.has(projectId)) {
-            const callData = calls.find(c => c.id === proposal.callId)
-            
-            newProjects.push({
-              id: projectId,
-              title: proposal.proposal,
-              source: 'proposal',
-              sourceId: proposal.id,
-              call: proposal.call,
-              callId: proposal.callId,
-              callYear: callData?.year || '',
-              fundingBody: callData?.fundingBody || '',
-              primaryClients: proposal.primaryClients,
-              secondaryClients: proposal.secondaryClients,
-              budgetFunding: proposal.budgetFunding,
-              fee: proposal.fee,
-              // Concesiones de convocatorias antiguas (p. ej. importadas) se crean ya cerradas
-              status: initialProjectStatus(callData?.year, proposal.call, proposal.proposal),
-              startDate: new Date().toISOString().split('T')[0],
-              historicCheckedAt: new Date().toISOString(),
-              billingSchedule: [],
-              tasks: [],
-              createdAt: new Date().toISOString()
-            })
-          }
-        })
-
-      // Create projects from Granted services that don't exist yet
-      services
-        .filter(s => s.status === 'Granted')
-        .forEach(service => {
-          const projectId = `service-${service.id}`
-          if (!existingProjectIds.has(projectId)) {
-            newProjects.push({
-              id: projectId,
-              title: service.title,
-              source: 'service',
-              sourceId: service.id,
-              service: service.service,
-              primaryClients: [service.primaryClient],
-              secondaryClients: service.secondaryClient ? [service.secondaryClient] : undefined,
-              fee: service.fee,
-              status: 'Ongoing',
-              startDate: new Date().toISOString().split('T')[0],
-              billingSchedule: [],
-              tasks: [],
-              createdAt: new Date().toISOString()
-            })
-          }
-        })
-
-      // Merge existing projects with new ones
-      const allProjects = [...existingProjects, ...newProjects]
-
-      // Save to localStorage only if there are new projects
-      if (newProjects.length > 0) {
-        try {
-          persistAppData('projects', JSON.stringify(allProjects))
-        } catch (error) {
-          console.error('Error saving projects:', error)
-        }
-        setProjects(allProjects)
-      } else {
-        // Still update state with existing projects in case they were modified elsewhere
-        setProjects(existingProjects)
-      }
-    }
+    refresh()
 
     // Listen for storage events
-    window.addEventListener('storage', handleStorageChange)
-    
+    window.addEventListener('storage', refresh)
+
     // Also check periodically (but less frequently to avoid overwriting manual changes)
-    const interval = setInterval(handleStorageChange, 5000)
+    const interval = setInterval(refresh, 5000)
 
     return () => {
-      window.removeEventListener('storage', handleStorageChange)
+      window.removeEventListener('storage', refresh)
       clearInterval(interval)
     }
   }, [])
@@ -1235,6 +1042,7 @@ const Projects = () => {
                     <th>Next milestone</th>
                     <th>Alerts</th>
                     <th style={{ textAlign: 'right' }}>Funding</th>
+                    <th style={{ textAlign: 'right' }}>Fee</th>
                     <th style={{ width: 40 }}></th>
                   </tr>
                 </thead>
@@ -1369,6 +1177,11 @@ const Projects = () => {
                         <td className="prj-cell-funding">
                           {project.budgetFunding
                             ? formatCurrency(project.budgetFunding)
+                            : <span style={{ color: 'var(--color-text-muted)' }}>—</span>}
+                        </td>
+                        <td className="prj-cell-funding prj-cell-fee">
+                          {project.fee && formatCurrency(project.fee) !== '-'
+                            ? formatCurrency(project.fee)
                             : <span style={{ color: 'var(--color-text-muted)' }}>—</span>}
                         </td>
                         <td>

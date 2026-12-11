@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Eye,
   Globe,
+  Link2,
   Loader2,
   RefreshCw,
   Pencil,
@@ -16,9 +17,20 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import { isQuotaExceededError, tryFreeStorage } from '../utils/appData'
+import { APP_DATA_SYNC_APPLIED_EVENT, isQuotaExceededError, tryFreeStorage } from '../utils/appData'
 import { idbGet, idbSet } from '../utils/idbStorage'
 import { getAiApiBase } from '../utils/aiApiBase'
+import AddByLinkModal from '../components/AddByLinkModal'
+import {
+  MANUAL_CALLS_KEY,
+  buildManualCall,
+  ensureScheme,
+  persistManualCalls,
+  readManualCalls,
+  statusFor,
+  withManualCalls,
+  type LinkDraft,
+} from '../utils/discoveryLink'
 import {
   AMBITO_LABEL,
   BAND_ORDER,
@@ -46,7 +58,10 @@ import './Discovery.css'
    Tipos
    ============================================================ */
 
-export type DiscoverySource = 'EU_PORTAL' | 'BDNS'
+/** MANUAL = añadida a mano con «Add by link» (no la trae ningún sync). */
+export type DiscoverySource = 'EU_PORTAL' | 'BDNS' | 'MANUAL'
+/** Fuentes que se sincronizan con el backend. */
+type SyncedSource = Exclude<DiscoverySource, 'MANUAL'>
 export type DiscoveryUserStatus = 'new' | 'reviewing' | 'dismissed' | 'imported'
 export type DiscoveryExternalStatus = 'open' | 'forthcoming' | 'closed' | 'unknown'
 
@@ -123,7 +138,7 @@ const DEFAULT_SOURCES: DiscoverySourcesState = {
   BDNS: { lastSyncStatus: 'idle', recordCount: 0 },
 }
 
-const ALL_SOURCES: DiscoverySource[] = ['EU_PORTAL', 'BDNS']
+const ALL_SOURCES: SyncedSource[] = ['EU_PORTAL', 'BDNS']
 
 /**
  * Mapping defensivo de códigos SEDIA → nombres legibles.
@@ -201,11 +216,11 @@ function normalizeProgramName(program: string): string {
   return program
 }
 
-const SOURCE_LABELS: Record<DiscoverySource, string> = {
+const SOURCE_LABELS: Record<SyncedSource, string> = {
   EU_PORTAL: 'EU Funding & Tenders Portal',
   BDNS: 'BDNS – Spanish National Grants',
 }
-const SOURCE_SHORT: Record<DiscoverySource, string> = {
+const SOURCE_SHORT: Record<SyncedSource, string> = {
   EU_PORTAL: 'EU',
   BDNS: 'BDNS',
 }
@@ -417,7 +432,7 @@ function diffCall(prev: DiscoveryCall, next: IncomingCall): string[] {
  *    una ventana deslizante (solo escanea lo reciente) → se conservan mientras
  *    sigan abiertas.
  */
-function mergeSync(current: DiscoveryCall[], incomingList: IncomingCall[], s: DiscoverySource) {
+function mergeSync(current: DiscoveryCall[], incomingList: IncomingCall[], s: SyncedSource) {
   const existingByKey = new Map<string, DiscoveryCall>()
   current.forEach(c => existingByKey.set(`${c.source}::${c.externalId}`, c))
   const now = new Date().toISOString()
@@ -530,9 +545,13 @@ const Discovery = () => {
     high: LANE_PAGE, medium: LANE_PAGE, unscored: LANE_PAGE, low: LANE_PAGE, excluded: LANE_PAGE,
   })
 
-  const [syncingSource, setSyncingSource] = useState<DiscoverySource | null>(null)
+  const [syncingSource, setSyncingSource] = useState<SyncedSource | null>(null)
   const syncingRef = useRef(false)
   const [banner, setBanner] = useState<{ text: string; undo?: () => void } | null>(null)
+
+  // «Add by link»: añadir una convocatoria desde su página (o corregir una ya añadida)
+  const [linkModalOpen, setLinkModalOpen] = useState(false)
+  const [editingLinkCall, setEditingLinkCall] = useState<DiscoveryCall | null>(null)
 
   const [qualify, setQualify] = useState<{ running: boolean; done: number; total: number; error: string | null }>({
     running: false, done: 0, total: 0, error: null,
@@ -567,10 +586,12 @@ const Discovery = () => {
     callsRef.current = value
     setCalls(value)
     saveCalls(value)
+    // Las añadidas por enlace se guardan también en una clave que se sincroniza
+    persistManualCalls(value)
     return value
   }
 
-  const patchSource = (s: DiscoverySource, meta: DiscoverySourceMeta) => {
+  const patchSource = (s: SyncedSource, meta: DiscoverySourceMeta) => {
     const value = { ...sourcesRef.current, [s]: meta } as DiscoverySourcesState
     sourcesRef.current = value
     setSources(value)
@@ -585,16 +606,39 @@ const Discovery = () => {
     let cancelled = false
     ;(async () => {
       const migrated = await migrateCallsToIdb()
-      const loaded = migrated && migrated.length > 0 ? migrated : await loadCallsFromIdb()
+      const fromIdb = migrated && migrated.length > 0 ? migrated : await loadCallsFromIdb()
       if (cancelled) return
+      // Las añadidas por enlace: manda la copia sincronizada (puede venir de otro navegador)
+      const base = fromIdb.length > 0 ? fromIdb : callsRef.current
+      const loaded = withManualCalls(base, readManualCalls())
       if (loaded.length > 0) {
         callsRef.current = loaded
         setCalls(loaded)
+        if (loaded !== base) saveCalls(loaded)
       }
       setHydrated(true)
     })()
     return () => { cancelled = true }
   }, [])
+
+  // Otro navegador (u otra pestaña) ha añadido o cambiado convocatorias por enlace
+  useEffect(() => {
+    if (!hydrated) return
+    const onSyncApplied = (e: Event) => {
+      const keys = (e as CustomEvent<{ keys?: string[] }>).detail?.keys
+      if (Array.isArray(keys) && !keys.includes(MANUAL_CALLS_KEY)) return
+      const manual = readManualCalls()
+      if (manual === null) return
+      const current = callsRef.current.filter(c => c.source === 'MANUAL')
+      if (JSON.stringify(current) === JSON.stringify(manual)) return
+      const next = withManualCalls(callsRef.current, manual)
+      callsRef.current = next
+      setCalls(next)
+      saveCalls(next)
+    }
+    window.addEventListener(APP_DATA_SYNC_APPLIED_EVENT, onSyncApplied)
+    return () => window.removeEventListener(APP_DATA_SYNC_APPLIED_EVENT, onSyncApplied)
+  }, [hydrated])
 
   /* ----------------------------------------------------------
      Arranque (SOLO tras hidratar — antes se lanzaba el auto-sync con
@@ -683,7 +727,7 @@ const Discovery = () => {
      Sync con el backend
      ---------------------------------------------------------- */
 
-  const triggerSync = async (targets: DiscoverySource[]) => {
+  const triggerSync = async (targets: SyncedSource[]) => {
     if (syncingRef.current) return
     syncingRef.current = true
     setBanner(null)
@@ -887,6 +931,73 @@ const Discovery = () => {
     commitCalls(prev => prev.map(x => (x.id === c.id ? { ...x, publicTitle: value || undefined } : x)))
   }
 
+  /* «Add by link» */
+
+  const openAddByLink = () => {
+    setEditingLinkCall(null)
+    setLinkModalOpen(true)
+  }
+
+  const openEditLinkCall = (c: DiscoveryCall) => {
+    setEditingLinkCall(c)
+    setLinkModalOpen(true)
+  }
+
+  const closeLinkModal = () => {
+    setLinkModalOpen(false)
+    setEditingLinkCall(null)
+  }
+
+  /** Enseña una convocatoria concreta: pestaña All, buscador con su título y su carril abierto. */
+  const revealCall = (c: DiscoveryCall) => {
+    setTab('all')
+    if (c.userStatus === 'dismissed') setIncludeDismissed(true)
+    setSearch(c.title.slice(0, 80))
+    const band = classifyCall(c).band
+    setOpenLanes(o => ({ ...o, [band]: true }))
+  }
+
+  const addLinkCall = (draft: LinkDraft) => {
+    const call = buildManualCall(draft)
+    // Mismo enlace que una ya caducada que se conserva (importada/descartada): id propio
+    if (callsRef.current.some(c => c.externalId === call.externalId)) {
+      call.externalId = `${call.externalId}-${Date.now().toString(36)}`
+    }
+    commitCalls(prev => [...prev, call])
+    closeLinkModal()
+    revealCall(call)
+    setBanner({ text: `Added to Discovery: «${call.title}» (High · Watching). Clear the search to see every call again.` })
+  }
+
+  const saveLinkCall = (draft: LinkDraft) => {
+    const target = editingLinkCall
+    if (!target) return
+    const rebuilt = buildManualCall(draft)
+    commitCalls(prev => prev.map(c => (c.id !== target.id ? c : {
+      ...c,
+      title: rebuilt.title,
+      fundingBody: rebuilt.fundingBody,
+      program: rebuilt.program,
+      typeOfAction: rebuilt.typeOfAction,
+      openDate: rebuilt.openDate,
+      closeDate: rebuilt.closeDate,
+      budget: rebuilt.budget,
+      url: ensureScheme(draft.url).trim(),
+      description: rebuilt.description,
+      geographicScope: rebuilt.geographicScope,
+      aidType: rebuilt.aidType,
+      externalStatus: statusFor(draft.closeDate, draft.pageStatus),
+    })))
+    closeLinkModal()
+    setBanner({ text: `Saved: «${rebuilt.title}».` })
+  }
+
+  const showExistingCall = (c: DiscoveryCall) => {
+    closeLinkModal()
+    revealCall(c)
+    setBanner({ text: `Already in Discovery: «${c.title}». Showing it below.` })
+  }
+
   const toggleHideDirect = (value: boolean) => {
     setHideDirect(value)
     try { localStorage.setItem(HIDE_DIRECT_KEY, value ? '1' : '0') } catch { /* noop */ }
@@ -967,6 +1078,9 @@ const Discovery = () => {
     for (const b of BAND_ORDER) lanes[b].sort(sortByDeadline)
     return { lanes, hiddenDirect }
   }, [tabCalls, tab, search, hideDirect, classified])
+
+  /** Vigentes (las caducadas no se ven en ninguna pestaña): para no duplicar al añadir por enlace. */
+  const activeCalls = useMemo(() => calls.filter(c => !isPastDeadline(c)), [calls])
 
   const aiStats = useMemo(() => ({
     qualified: calls.filter(c => !!c.aiBand).length,
@@ -1109,8 +1223,18 @@ const Discovery = () => {
               </button>
             </div>
           )}
-          {(imported || watching || cl.direct || dismissed || pub.published || pub.mode === 'hidden') && (
+          {(c.source === 'MANUAL' || imported || watching || cl.direct || dismissed || pub.published || pub.mode === 'hidden') && (
             <div className="dt-call-tags">
+              {c.source === 'MANUAL' && (
+                <button
+                  type="button"
+                  className="dt-tag dt-tag--link"
+                  title="Added by link — click to edit its details"
+                  onClick={() => openEditLinkCall(c)}
+                >
+                  <Link2 size={11} /> By link <Pencil size={10} />
+                </button>
+              )}
               {pub.published && (
                 <span className="dt-tag dt-tag--web">
                   <Globe size={11} /> On web{pub.mode === 'manual' ? ' · manual' : ''}
@@ -1297,7 +1421,21 @@ const Discovery = () => {
               value={search}
               onChange={e => setSearch(e.target.value)}
             />
+            {search && (
+              <button type="button" className="dt-search-clear" onClick={() => setSearch('')} aria-label="Clear search">
+                <X size={13} />
+              </button>
+            )}
           </div>
+          <button
+            type="button"
+            className="dt-link-add"
+            onClick={openAddByLink}
+            title="Add a call from its web page: the AI fills in title, funder and deadlines"
+          >
+            <Link2 size={14} />
+            Add by link
+          </button>
           {qualify.running ? (
             <button
               type="button"
@@ -1485,10 +1623,21 @@ const Discovery = () => {
               <li><Eye size={13} /> Watch</li>
               <li><Globe size={13} /> Publish / hide on web</li>
               <li><ExternalLink size={13} /> Open source</li>
+              <li><Link2 size={13} /> Add by link: calls Sync does not bring</li>
             </ul>
           </div>
         </aside>
       </div>
+
+      <AddByLinkModal
+        isOpen={linkModalOpen}
+        onClose={closeLinkModal}
+        calls={activeCalls}
+        onAdd={addLinkCall}
+        onShowExisting={showExistingCall}
+        editCall={editingLinkCall}
+        onSaveEdit={saveLinkCall}
+      />
     </div>
   )
 }

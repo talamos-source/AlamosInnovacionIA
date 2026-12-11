@@ -13,7 +13,7 @@
 export interface DiffableRec {
   callId: string
   title: string
-  source: 'EU_PORTAL' | 'BDNS'
+  source: 'EU_PORTAL' | 'BDNS' | 'MANUAL'
   fitScore: number
   reasoning?: string
   recommendedMonth: string

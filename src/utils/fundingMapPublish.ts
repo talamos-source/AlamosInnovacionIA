@@ -10,7 +10,7 @@
    La ficha pública NO incluye nada interno (motivos IA, scores…).
    ============================================================ */
 
-import type { DiscoveryCall } from '../pages/Discovery'
+import type { DiscoveryCall, DiscoverySource } from '../pages/Discovery'
 import { ambitoOf, type Ambito, type TriageResult } from './discoveryTriage'
 
 export type PublishMode = 'auto' | 'manual' | 'hidden' | 'none' | 'expired'
@@ -22,7 +22,7 @@ export interface PublishState {
 
 export interface PublicFundingCall {
   id: string
-  source: 'EU_PORTAL' | 'BDNS'
+  source: DiscoverySource
   title: string
   body: string
   programme?: string
@@ -173,6 +173,14 @@ export function webTitleOf(c: DiscoveryCall): string {
   return c.publicTitle?.trim() || c.aiShortTitle?.trim() || shortTitleGuess(c) || sentenceIfUpper(c.title)
 }
 
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return 'Funding body'
+  }
+}
+
 /** "Horizon Europe (HORIZON) — CL5" → "Horizon Europe — CL5". */
 const stripProgrammeCode = (p: string): string => p.replace(/\s*\((?:[A-Z0-9+\-]{2,})\)/g, '').trim()
 
@@ -182,8 +190,13 @@ export function toPublicCall(c: DiscoveryCall): PublicFundingCall {
   let programme: string | undefined
 
   if (c.source === 'EU_PORTAL') {
-    body = 'European Commission'
+    // Las cascade las convoca el proyecto europeo (p. ej. «AGROBOOST (EU-funded project)»)
+    body = c.fundingBody && c.fundingBody !== 'European Commission' ? c.fundingBody : 'European Commission'
     programme = stripProgrammeCode(c.program || '') || undefined
+  } else if (c.source === 'MANUAL') {
+    // Añadida con «Add by link»: organismo y programa tal como se revisaron al añadirla
+    body = c.fundingBody || hostOf(c.url)
+    programme = c.program && c.program !== body ? c.program : undefined
   } else {
     // BDNS: program = "nivel3 · nivel2 · nivel1"
     const parts = (c.program || '').split(' · ').map(p => p.trim()).filter(Boolean)
@@ -212,12 +225,12 @@ export function toPublicCall(c: DiscoveryCall): PublicFundingCall {
     body,
     programme,
     ambito,
-    typeOfAction: c.source === 'EU_PORTAL' ? c.typeOfAction : undefined,
+    typeOfAction: c.source !== 'BDNS' ? c.typeOfAction : undefined,
     openDate: c.openDate,
     closeDate: c.closeDate,
     budget: c.budget,
     url: c.url,
-    summary: c.source === 'EU_PORTAL' ? c.description : undefined,
+    summary: c.source !== 'BDNS' ? c.description : undefined,
     publishedAt: c.discoveredAt,
   }
 }

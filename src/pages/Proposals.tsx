@@ -5,6 +5,8 @@ import ActionsMenu from '../components/ActionsMenu'
 import Modal from '../components/Modal'
 import SearchableSelect from '../components/SearchableSelect'
 import { formatCurrency, formatNumber, parseEuropeanNumber } from '../utils/formatCurrency'
+import { persistAppData } from '../utils/appData'
+import { ensureProjectsFromGranted } from '../utils/serviceProjects'
 import './Page.css'
 import './SharedTableLayout.css'
 
@@ -144,10 +146,13 @@ const Proposals = () => {
     }
   }, [])
 
-  // Save proposals to localStorage whenever they change
+  // Save proposals whenever they change (and sync them right away). A Granted proposal gets its
+  // project immediately, like a granted service.
   useEffect(() => {
     try {
-      localStorage.setItem('proposals', JSON.stringify(proposals))
+      const serialized = JSON.stringify(proposals)
+      if (localStorage.getItem('proposals') !== serialized) persistAppData('proposals', serialized)
+      ensureProjectsFromGranted()
     } catch (error) {
       console.error('Error saving proposals to localStorage:', error)
     }
@@ -660,7 +665,7 @@ const Proposals = () => {
           {errors.status && <span className="error-message">{errors.status}</span>}
           {formData.status === 'Granted' && (
             <div className="status-note granted-note">
-              When you save, a running project will be automatically created.
+              When you save, the project is created in Projects.
             </div>
           )}
         </div>

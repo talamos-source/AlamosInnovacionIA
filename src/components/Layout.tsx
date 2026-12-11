@@ -27,13 +27,21 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import LoginModal from './LoginModal'
-import { APP_DATA_CHANGED_EVENT, APP_DATA_SYNC_APPLIED_EVENT } from '../utils/appData'
+import {
+  APP_DATA_CHANGED_EVENT,
+  APP_DATA_SYNC_APPLIED_EVENT,
+  APP_DATA_VIEWS_REFRESHED_EVENT,
+  APP_DATA_STORAGE_FULL_EVENT,
+} from '../utils/appData'
 import { isOpenProposal } from '../utils/projectStatus'
 import './Layout.css'
 import './LoginModal.css'
 
 interface LayoutProps {
   children: ReactNode
+  /** Hay cambios de otro navegador que esta pantalla aún no muestra */
+  syncPending?: boolean
+  onSyncRefresh?: () => void
 }
 
 /* ============================================================
@@ -189,7 +197,7 @@ const initialsOf = (name?: string | null, email?: string | null) => {
   return (email || '·').charAt(0).toUpperCase()
 }
 
-const Layout = ({ children }: LayoutProps) => {
+const Layout = ({ children, syncPending = false, onSyncRefresh }: LayoutProps) => {
   const location = useLocation()
   const navigate = useNavigate()
   const { user, logout, isAuthenticated } = useAuth()
@@ -197,6 +205,27 @@ const Layout = ({ children }: LayoutProps) => {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false)
   const [isNavOpen, setIsNavOpen] = useState(false)
   const [openProposals, setOpenProposals] = useState(countOpenProposals)
+  const [syncNotice, setSyncNotice] = useState(false)
+  const [storageFull, setStorageFull] = useState(false)
+
+  // Aviso breve cuando la pantalla se ha recargado con cambios hechos en otro navegador
+  useEffect(() => {
+    let timer: number | undefined
+    const onRefreshed = (e: Event) => {
+      if ((e as CustomEvent<{ reason?: string }>).detail?.reason !== 'remote') return
+      setSyncNotice(true)
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setSyncNotice(false), 4500)
+    }
+    const onFull = () => setStorageFull(true)
+    window.addEventListener(APP_DATA_VIEWS_REFRESHED_EVENT, onRefreshed)
+    window.addEventListener(APP_DATA_STORAGE_FULL_EVENT, onFull)
+    return () => {
+      window.removeEventListener(APP_DATA_VIEWS_REFRESHED_EVENT, onRefreshed)
+      window.removeEventListener(APP_DATA_STORAGE_FULL_EVENT, onFull)
+      window.clearTimeout(timer)
+    }
+  }, [])
 
   const groups = groupsForRole(user?.role)
   const active = findSection(location.pathname, groups)
@@ -403,6 +432,27 @@ const Layout = ({ children }: LayoutProps) => {
 
         <div className="main-content-inner">{children}</div>
       </main>
+
+      {syncPending ? (
+        <div className="sync-toast sync-toast--action" role="status">
+          <span>New changes from another browser.</span>
+          <button type="button" className="sync-toast-btn" onClick={onSyncRefresh}>
+            Refresh view
+          </button>
+        </div>
+      ) : syncNotice ? (
+        <div className="sync-toast" role="status">
+          Updated with changes made in another browser
+        </div>
+      ) : null}
+      {storageFull && (
+        <div className="sync-toast sync-toast--warn" role="alert">
+          <span>This browser is out of space for all the CRM data. Your changes are still saved on the server.</span>
+          <button type="button" className="sync-toast-btn" onClick={() => setStorageFull(false)}>
+            OK
+          </button>
+        </div>
+      )}
 
       <LoginModal isOpen={isLoginModalOpen} onClose={() => setIsLoginModalOpen(false)} />
     </div>

@@ -452,6 +452,53 @@
   flex-shrink: 0;
 }
 
+/* Aviso de datos actualizados desde otro navegador */
+.sync-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: var(--z-toast);
+  max-width: min(360px, calc(100vw - 40px));
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-ink);
+  color: var(--color-text-inverse);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  box-shadow: var(--shadow-lg);
+  animation: dropdown-fade-in var(--transition-normal);
+}
+
+.sync-toast--warn {
+  bottom: 76px;
+  background: var(--color-warning-50);
+  color: var(--color-warning-700);
+  border: 1px solid #EAD4A2;
+}
+
+.sync-toast-btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--color-bg-surface);
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  border: 1px solid transparent;
+}
+
+.sync-toast-btn:hover {
+  background: var(--color-brand-50);
+  color: var(--color-brand-500);
+}
+
+.sync-toast--warn .sync-toast-btn {
+  border-color: #EAD4A2;
+}
+
 /* ----------------------------------------------------------
    RESPONSIVE — el menú se abre con el botón de la barra
    ---------------------------------------------------------- */

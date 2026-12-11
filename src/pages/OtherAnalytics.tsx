@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { formatCurrency, formatNumber, parseEuropeanNumber } from '../utils/formatCurrency'
+import { normalizeServiceStatus } from '../utils/serviceProjects'
 import './Page.css'
 
 interface Service {
@@ -95,7 +96,8 @@ const OtherAnalytics = () => {
 
   const parseFee = (fee: string) => parseEuropeanNumber(fee) || 0
 
-  const normalizeStatus = (status: string) => status.trim().toLowerCase()
+  // Mismos estados que las propuestas: «Offer sent» cuenta como «Pending»
+  const normalizeStatus = (status: string) => normalizeServiceStatus(status).toLowerCase()
 
   const uniqueYears = useMemo(() => {
     const years = new Set<string>()
@@ -128,8 +130,8 @@ const OtherAnalytics = () => {
 
   const overview = useMemo(() => {
     const total = filteredServices.length
-    const inProgress = countByStatus(filteredServices, 'In progress')
-    const sent = countByStatus(filteredServices, 'Offer sent')
+    const inProgress = countByStatus(filteredServices, 'In Progress')
+    const sent = countByStatus(filteredServices, 'Pending')
     const granted = countByStatus(filteredServices, 'Granted')
     const dismissed = countByStatus(filteredServices, 'Dismissed')
     const conversion = total > 0 ? (granted / total) * 100 : null
@@ -187,8 +189,8 @@ const OtherAnalytics = () => {
         primaryClientId: clientId,
         primaryClientName: getClientName(clientId),
         secondaryClientNames: secondaryClients.length > 0 ? secondaryClients.map(getClientName).join(', ') : '-',
-        inProgress: countByStatus(clientServices, 'In progress'),
-        sent: countByStatus(clientServices, 'Offer sent'),
+        inProgress: countByStatus(clientServices, 'In Progress'),
+        sent: countByStatus(clientServices, 'Pending'),
         granted: countByStatus(clientServices, 'Granted'),
         dismissed: countByStatus(clientServices, 'Dismissed'),
         totalFee: sumFees(clientServices),
@@ -269,8 +271,8 @@ const OtherAnalytics = () => {
         }}>
           {[
             { label: 'Total', value: overview.total, color: 'var(--color-text-primary)', status: 'All', border: '#8E44AD' },
-            { label: 'In progress', value: overview.inProgress, color: '#64B5F6', status: 'In progress', border: '#64B5F6' },
-            { label: 'Sent', value: overview.sent, color: '#FFD54F', status: 'Offer sent', border: '#FFD54F' },
+            { label: 'In progress', value: overview.inProgress, color: '#64B5F6', status: 'In Progress', border: '#64B5F6' },
+            { label: 'Pending', value: overview.sent, color: '#FFD54F', status: 'Pending', border: '#FFD54F' },
             { label: 'Granted', value: overview.granted, color: '#81C784', status: 'Granted', border: '#81C784' },
             { label: 'Dismissed', value: overview.dismissed, color: '#E57373', status: 'Dismissed', border: '#E57373' },
             { label: 'Conversion', value: overview.conversion !== null ? `${formatNumber(overview.conversion, { maximumFractionDigits: 1 })}%` : '-', color: '#8E44AD', status: 'All', border: '#e2e8f0' },
@@ -347,7 +349,7 @@ const OtherAnalytics = () => {
                 <th>Primary client</th>
                 <th>Secondary client</th>
                 <th>In progress</th>
-                <th>Sent</th>
+                <th>Pending</th>
                 <th>Granted</th>
                 <th>Dismissed</th>
                 <th>Total fee</th>

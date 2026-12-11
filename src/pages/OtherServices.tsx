@@ -3,6 +3,8 @@ import { Search, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import ActionsMenu from '../components/ActionsMenu'
 import Modal from '../components/Modal'
 import { formatCurrency, parseEuropeanNumber } from '../utils/formatCurrency'
+import { persistAppData } from '../utils/appData'
+import { SERVICE_STATUSES, SERVICE_TYPES, ensureProjectsFromGranted, normalizeServiceStatus } from '../utils/serviceProjects'
 import './Page.css'
 import './SharedTableLayout.css'
 
@@ -15,6 +17,8 @@ interface Service {
   fee: string
   status: string
   internalNotes?: string
+  createdAt?: string
+  updatedAt?: string
 }
 
 interface Customer {
@@ -39,7 +43,9 @@ const OtherServices = () => {
   const loadServices = (): Service[] => {
     try {
       const saved = localStorage.getItem('otherServices')
-      return saved ? JSON.parse(saved) : []
+      const list: Service[] = saved ? JSON.parse(saved) : []
+      // Mismos estados que las propuestas («Offer sent» → «Pending»…)
+      return Array.isArray(list) ? list.map(s => ({ ...s, status: normalizeServiceStatus(s.status) })) : []
     } catch (error) {
       console.error('Error loading services from localStorage:', error)
       return []
@@ -60,10 +66,13 @@ const OtherServices = () => {
   const [services, setServices] = useState<Service[]>(loadServices)
   const [customers] = useState<Customer[]>(loadCustomers)
 
-  // Save services to localStorage whenever services change
+  // Save services whenever they change (and sync them right away). A Granted service gets its
+  // project immediately, like a granted proposal.
   useEffect(() => {
     try {
-      localStorage.setItem('otherServices', JSON.stringify(services))
+      const serialized = JSON.stringify(services)
+      if (localStorage.getItem('otherServices') !== serialized) persistAppData('otherServices', serialized)
+      ensureProjectsFromGranted()
     } catch (error) {
       console.error('Error saving services to localStorage:', error)
     }
@@ -149,6 +158,8 @@ const OtherServices = () => {
     
     if (!validateForm()) return
 
+    const now = new Date().toISOString()
+    const previous = editingServiceId ? services.find(s => s.id === editingServiceId) : undefined
     const serviceData: Service = {
       id: editingServiceId || `service-${Date.now()}`,
       title: formData.title.trim(),
@@ -157,7 +168,9 @@ const OtherServices = () => {
       service: formData.service,
       fee: formData.fee.trim(),
       status: formData.status,
-      internalNotes: formData.internalNotes.trim() || undefined
+      internalNotes: formData.internalNotes.trim() || undefined,
+      createdAt: previous?.createdAt || now,
+      updatedAt: now
     }
 
     if (editingServiceId) {
@@ -238,7 +251,7 @@ const OtherServices = () => {
         <div>
           <h1>Other Services</h1>
           <p className="page-subtitle">
-            Additional services outside of proposals — mentoring, training, ad-hoc consulting
+            Services outside of proposals — mentoring, training, evaluation, tax credit… Same cycle as proposals: when Granted, they become a project
           </p>
         </div>
       </div>
@@ -306,10 +319,9 @@ const OtherServices = () => {
                 style={{ appearance: 'none', paddingRight: '2rem', cursor: 'pointer' }}
               >
                 <option value="All">All Status</option>
-                <option value="In progress">In progress</option>
-                <option value="Offer sent">Offer sent</option>
-                <option value="Granted">Granted</option>
-                <option value="Dismissed">Dismissed</option>
+                {SERVICE_STATUSES.map(status => (
+                  <option key={status} value={status}>{status}</option>
+                ))}
               </select>
               <ChevronDown size={16} className="select-chevron" style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
             </div>
@@ -468,11 +480,12 @@ const OtherServices = () => {
                 className={errors.service ? 'error' : ''}
               >
                 <option value="">Select a service</option>
-                <option value="Coaching">Coaching</option>
-                <option value="Mentoring">Mentoring</option>
-                <option value="Training">Training</option>
-                <option value="Project Management">Project Management</option>
-                <option value="Tax Credit">Tax Credit</option>
+                {SERVICE_TYPES.map(type => (
+                  <option key={type} value={type}>{type}</option>
+                ))}
+                {formData.service && !(SERVICE_TYPES as readonly string[]).includes(formData.service) && (
+                  <option value={formData.service}>{formData.service}</option>
+                )}
               </select>
               <ChevronDown size={16} className="select-chevron" />
             </div>
@@ -502,17 +515,16 @@ const OtherServices = () => {
                 className={errors.status ? 'error' : ''}
               >
                 <option value="">Select status</option>
-                <option value="In progress">In progress</option>
-                <option value="Offer sent">Offer sent</option>
-                <option value="Granted">Granted</option>
-                <option value="Dismissed">Dismissed</option>
+                {SERVICE_STATUSES.map(status => (
+                  <option key={status} value={status}>{status}</option>
+                ))}
               </select>
               <ChevronDown size={16} className="select-chevron" />
             </div>
             {errors.status && <span className="error-message">{errors.status}</span>}
             {formData.status === 'Granted' && (
               <div className="granted-note">
-                When you save, a running project will be automatically created.
+                When you save, the project is created in Projects — with the same statuses as projects from proposals.
               </div>
             )}
           </div>

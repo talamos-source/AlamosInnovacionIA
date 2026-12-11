@@ -13,6 +13,7 @@ import Anthropic from '@anthropic-ai/sdk'
 // Node para todos los fetch; esa versión tumba el proceso en Node 26 con respuestas
 // grandes (sync de la UE, nov. 2026: AssertionError en client-h1 → reinicio).
 import * as cheerio from 'cheerio/slim'
+import { LinkError, readCallFromUrl, type AiCall } from './callFromUrl.js'
 
 dotenv.config()
 
@@ -81,7 +82,8 @@ app.use((req, res, next) => {
    para saber qué se estaba procesando si el proceso cae a mitad (p. ej. por memoria). */
 const toMB = (n: number) => `${(n / 1048576).toFixed(1)}MB`
 app.use((req, res, next) => {
-  if (req.method === 'OPTIONS' || req.path === '/health') return next()
+  // /app-data/version se consulta cada 20 s por pestaña: no se anota para no llenar el registro
+  if (req.method === 'OPTIONS' || req.path === '/health' || req.path === '/app-data/version') return next()
   const started = Date.now()
   const size = Number(req.headers['content-length'] || 0)
   if (size > 1048576) console.log(`[req>] ${req.method} ${req.path} ${toMB(size)} · rss ${toMB(process.memoryUsage.rss())}`)
@@ -98,7 +100,8 @@ app.use((req, res, next) => {
 // cual llega (ver la ruta). Convertirla y volver a serializarla multiplicaba la memoria y llegó a
 // superar el límite de la instancia (reinicio por memoria, 1 dic. 2026).
 const jsonBody = express.json({ limit: '25mb' })
-app.use((req, res, next) => (req.method === 'PUT' && req.path === '/app-data' ? next() : jsonBody(req, res, next)))
+app.use((req, res, next) =>
+  (req.method === 'PUT' || req.method === 'PATCH') && req.path === '/app-data' ? next() : jsonBody(req, res, next))
 
 const PORT = process.env.PORT || 4000
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret'
@@ -432,23 +435,74 @@ app.get('/app-data', requireAuth, async (_req, res) => {
   }
 })
 
-app.put('/app-data', requireAuth, express.text({ type: () => true, limit: '25mb' }), async (req, res) => {
+/* Versión actual de los datos (solo la fecha): los navegadores la consultan cada 20 s para
+   saber si otro navegador ha cambiado algo, sin descargar la copia entera. */
+app.get('/app-data/version', requireAuth, async (_req, res) => {
+  try {
+    const rows = await prisma.$queryRaw<Array<{ updatedAt: Date | null }>>`
+      SELECT "updatedAt" FROM "AppData" WHERE id = 'default'`
+    res.setHeader('Cache-Control', 'no-store')
+    const updatedAt = rows[0]?.updatedAt ? new Date(rows[0].updatedAt).toISOString() : null
+    return res.json({ updatedAt })
+  } catch (error) {
+    console.error('Failed to read app data version:', error)
+    return res.status(500).json({ error: 'Failed to read app data version.' })
+  }
+})
+
+/* Antes cada navegador subía su copia entera con PUT y pisaba la del servidor (y con ella lo que
+   hubiera hecho otro navegador). Las pestañas con el CRM antiguo reciben 409 sin que se lea el
+   cuerpo: al recargar, la versión nueva fusiona sus cambios y los sube con PATCH. */
+app.put('/app-data', requireAuth, (_req, res) =>
+  res.status(409).json({ error: 'outdated-client', message: 'Reload the CRM to keep syncing.' }))
+
+/* Sincronización por apartados (dic. 2026). Cuerpo: { base: versión de la que parte, data: { clave: texto } }.
+   · Solo se sustituyen los apartados que llegan; los demás se conservan (nunca se borra uno entero).
+   · Si el servidor ya no está en la versión «base» (otro navegador ha subido algo), responde 409
+     y el navegador descarga, fusiona y vuelve a intentarlo. Es atómico: dos subidas a la vez
+     desde la misma versión → una entra y la otra recibe 409.
+   El JSON lo valida y lo trocea Postgres; Node no lo convierte en objetos (memoria).
+   Las fechas se guardan en UTC, como las escribe y las lee Prisma (timestamp sin zona). */
+app.patch('/app-data', requireAuth, express.text({ type: () => true, limit: '25mb' }), async (req, res) => {
   const raw = typeof req.body === 'string' ? req.body : ''
   if (!raw.trim()) return res.status(400).json({ error: 'Data is required.' })
   try {
-    // Postgres valida el JSON y extrae "data" (debe ser un objeto); un solo parámetro, sin devolver los datos
-    const rows = await prisma.$queryRaw<Array<{ updatedAt: Date }>>`
-      WITH body AS (SELECT (${raw}::jsonb) -> 'data' AS d)
-      INSERT INTO "AppData" (id, data, "createdAt", "updatedAt")
-      SELECT 'default', d, now(), now() FROM body WHERE jsonb_typeof(d) = 'object'
-      ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, "updatedAt" = now()
-      RETURNING "updatedAt"`
-    if (!rows.length) return res.status(400).json({ error: 'Data is required.' })
-    return res.json({ ok: true, updatedAt: rows[0].updatedAt })
+    const rows = await prisma.$queryRaw<Array<{ updatedAt: Date; valid: boolean }>>`
+      WITH body AS (
+        SELECT b, (jsonb_typeof(b -> 'data') = 'object'
+          AND NOT EXISTS (SELECT 1 FROM jsonb_each(b -> 'data') e WHERE jsonb_typeof(e.value) <> 'string')) AS valid
+        FROM (SELECT (${raw}::jsonb) AS b) x
+      ),
+      upd AS (
+        UPDATE "AppData" a
+        SET data = a.data || (body.b -> 'data'), "updatedAt" = (now() AT TIME ZONE 'UTC')
+        FROM body
+        WHERE a.id = 'default'
+          AND body.valid
+          AND (body.b ->> 'base') IS NOT NULL
+          AND round(extract(epoch FROM a."updatedAt") * 1000)
+            = round(extract(epoch FROM (body.b ->> 'base')::timestamptz) * 1000)
+        RETURNING a."updatedAt"
+      ),
+      ins AS (
+        INSERT INTO "AppData" (id, data, "createdAt", "updatedAt")
+        SELECT 'default', body.b -> 'data', (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC') FROM body
+        WHERE body.valid AND NOT EXISTS (SELECT 1 FROM "AppData" WHERE id = 'default')
+        ON CONFLICT (id) DO NOTHING
+        RETURNING "updatedAt"
+      )
+      SELECT "updatedAt", true AS valid FROM upd
+      UNION ALL SELECT "updatedAt", true AS valid FROM ins
+      UNION ALL SELECT NULL, false FROM body WHERE NOT body.valid`
+    const row = rows[0]
+    if (row && !row.valid) return res.status(400).json({ error: 'Invalid data.' })
+    if (!row) return res.status(409).json({ conflict: true })
+    return res.json({ ok: true, updatedAt: new Date(row.updatedAt).toISOString() })
   } catch (error) {
-    // JSON mal formado → 22P02 (invalid input syntax for type json)
+    // JSON mal formado → 22P02; fecha «base» no válida → 22007/22008
     const code = (error as { meta?: { code?: string } })?.meta?.code
-    if (code === '22P02' || /invalid input syntax for type json/i.test(String((error as Error)?.message))) {
+    const message = String((error as Error)?.message)
+    if (code === '22P02' || code === '22007' || code === '22008' || /invalid input syntax/i.test(message)) {
       return res.status(400).json({ error: 'Invalid JSON.' })
     }
     console.error('Failed to save app data:', error)
@@ -1105,7 +1159,8 @@ interface RoadmapPayload {
   }
   calls: Array<{
     externalId: string
-    source: 'EU_PORTAL' | 'BDNS'
+    /** MANUAL = añadida en Discovery con «Add by link» (partnerships, open calls sueltas…). */
+    source: 'EU_PORTAL' | 'BDNS' | 'MANUAL'
     title: string
     fundingBody: string
     program: string
@@ -1117,8 +1172,16 @@ interface RoadmapPayload {
     externalStatus: string
     rdiScore?: number
     description?: string
+    geographicScope?: string
   }>
   timeline: 1 | 2 | 3 // años desde hoy
+}
+
+/** EU / ES para el agente del roadmap. Las añadidas por enlace, según su ámbito. */
+const callOriginTag = (c: { source: string; geographicScope?: string }): 'EU' | 'ES' => {
+  if (c.source === 'EU_PORTAL') return 'EU'
+  if (c.source === 'MANUAL') return c.geographicScope === 'National' || c.geographicScope === 'Regional' ? 'ES' : 'EU'
+  return 'ES'
 }
 
 app.post('/ai/generate-roadmap', requireAuth, async (req, res) => {
@@ -1272,7 +1335,7 @@ app.post('/ai/generate-roadmap', requireAuth, async (req, res) => {
       ...calls.map((c, i) => {
         return [
           i + 1,
-          c.source === 'EU_PORTAL' ? 'EU' : 'ES',
+          callOriginTag(c),
           c.externalId,
           (c.title || '').slice(0, 120).replace(/\|/g, ''),
           (c.program || '').slice(0, 80).replace(/\|/g, ''),
@@ -1343,7 +1406,7 @@ app.post('/ai/generate-roadmap', requireAuth, async (req, res) => {
     ].filter(Boolean).join('\n')
 
     const screenerCallsList = calls.map((c, i) => {
-      const src = c.source === 'EU_PORTAL' ? 'EU' : 'ES'
+      const src = callOriginTag(c)
       return `${i + 1}|${src}|${c.externalId}|${(c.title || '').slice(0, 100).replace(/\|/g, ' ')}|${(c.program || '').slice(0, 60).replace(/\|/g, ' ')}|${(c.typeOfAction || '').slice(0, 40).replace(/\|/g, ' ')}|${(c.region || '').slice(0, 25)}`
     }).join('\n')
 
@@ -1400,7 +1463,7 @@ Return JSON { "candidateIds": [...] } with 30-60 callIds that plausibly fit this
       ...candidates.map((c, i) => {
         return [
           i + 1,
-          c.source === 'EU_PORTAL' ? 'EU' : 'ES',
+          callOriginTag(c),
           c.externalId,
           (c.title || '').slice(0, 120).replace(/\|/g, ' '),
           (c.program || '').slice(0, 80).replace(/\|/g, ' '),
@@ -1626,6 +1689,16 @@ ${pass2FullPrompt}`,
       console.log(`   ↳ re-scored in ${rescoreElapsed}s`)
     }
 
+    // El origen lo marca la convocatoria de entrada, no la IA (la IA solo distingue
+    // EU_PORTAL/BDNS y las añadidas por enlace son MANUAL).
+    if (Array.isArray(parsed?.recommendations)) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      for (const rec of parsed.recommendations as any[]) {
+        const original = calls.find(c => c.externalId === rec?.callId)
+        if (original) rec.source = original.source
+      }
+    }
+
     return res.json({
       roadmap: parsed,
       generatedAt: new Date().toISOString(),
@@ -1783,7 +1856,9 @@ async function analyzeCallFitInternal(
 
   const callBlock = [
     `Call: ${call.title}`,
-    `ID: ${call.externalId}  ·  Source: ${call.source}`,
+    call.source === 'MANUAL'
+      ? `ID: ${call.externalId}  ·  Source: ${callOriginTag(call) === 'EU' ? 'European' : 'Spanish'} call added by link (funder: ${call.fundingBody || '?'})`
+      : `ID: ${call.externalId}  ·  Source: ${call.source}`,
     `Programme: ${call.program || '?'}`,
     call.typeOfAction && `Type of action: ${call.typeOfAction}`,
     call.region && `Region: ${call.region}`,
@@ -2557,7 +2632,8 @@ const FUNDING_MAP_ID = 'public-funding-map'
 
 type PublicFundingCall = {
   id: string
-  source: 'EU_PORTAL' | 'BDNS'
+  /** MANUAL = añadida en Discovery con «Add by link». */
+  source: 'EU_PORTAL' | 'BDNS' | 'MANUAL'
   title: string
   body: string
   programme?: string
@@ -2581,13 +2657,18 @@ function sanitizePublicCall(raw: unknown): PublicFundingCall | null {
   const title = str(r.title, 400)
   const url = str(r.url, 600)
   if (!id || !title || !url || !/^https?:\/\//i.test(url)) return null
-  const source = r.source === 'EU_PORTAL' ? 'EU_PORTAL' : 'BDNS'
+  const source = r.source === 'EU_PORTAL' || r.source === 'MANUAL' ? r.source : 'BDNS'
   const ambito = r.ambito === 'EU' || r.ambito === 'REGIONAL' ? r.ambito : 'NACIONAL'
+  const fallbackBody = source === 'EU_PORTAL'
+    ? 'European Commission'
+    : source === 'MANUAL'
+      ? (() => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return 'Funding body' } })()
+      : 'Administración Pública'
   return {
     id,
     source,
     title,
-    body: str(r.body, 200) || (source === 'EU_PORTAL' ? 'European Commission' : 'Administración Pública'),
+    body: str(r.body, 200) || fallbackBody,
     programme: str(r.programme, 300),
     ambito,
     typeOfAction: str(r.typeOfAction, 160),
@@ -3098,6 +3179,46 @@ app.post('/ai/qualify-discovery-calls', requireAuth, async (req, res) => {
   } catch (err: unknown) {
     console.error('qualify-discovery-calls error:', err)
     return res.status(500).json({ error: err instanceof Error ? err.message : 'qualify failed' })
+  }
+})
+
+/* ============================================================
+   POST /discovery/from-url   («Add by link» de Discovery)
+   Body: { url }. Lee la página de la convocatoria (solo direcciones
+   públicas; ver callFromUrl.ts) y la IA extrae título, organismo,
+   programa, ámbito, plazos y presupuesto. No guarda nada: el CRM
+   enseña el resultado para revisarlo y lo añade él.
+   ============================================================ */
+app.post('/discovery/from-url', requireAuth, async (req, res) => {
+  const url = typeof req.body?.url === 'string' ? req.body.url.trim() : ''
+  if (!url || url.length > 2000) {
+    return res.status(400).json({ error: 'Paste the link of the call.', code: 'invalid_url' })
+  }
+  const ai: AiCall | null = anthropic
+    ? async (system, user) => {
+        const message = await anthropic.messages.create({
+          model: CLAUDE_MODEL_FAST,
+          max_tokens: 1500,
+          system,
+          messages: [{ role: 'user', content: user }],
+        })
+        const firstBlock = message.content[0]
+        return {
+          text: firstBlock && firstBlock.type === 'text' ? firstBlock.text : '',
+          inputTokens: message.usage?.input_tokens,
+          outputTokens: message.usage?.output_tokens,
+        }
+      }
+    : null
+  try {
+    const result = await readCallFromUrl(url, ai)
+    return res.json({ ...result, model: CLAUDE_MODEL_FAST })
+  } catch (err: unknown) {
+    if (err instanceof LinkError) {
+      return res.status(err.status).json({ code: err.code, error: err.message, ...(err.extra || {}) })
+    }
+    console.error('discovery/from-url error:', err)
+    return res.status(500).json({ code: 'failed', error: 'The page could not be read. Fill the fields by hand.' })
   }
 })
 
@@ -3671,18 +3792,17 @@ async function fetchEUCalls(): Promise<NormalizedCall[]> {
   //   sortStatus[0] === "1"/"2" → Forthcoming/Open
   //   sortStatus[0] === "3" → Closed
   // FILTRO SIMPLIFICADO (decisión del usuario): solo por fecha de cierre.
-  //  · Si la call tiene closingDate (cascade type=8) → usar ese
-  //  · Si tiene deadlineDate (topic type=1/2) → usar la más tardía del array
+  //  · Fecha efectiva = la más tardía entre closingDate y deadlineDate.
+  //    OJO cascade (type=8): en SEDIA su closingDate es la fecha de APERTURA (p. ej. AGROBOOST
+  //    OC1: closingDate 18/11/2026, deadlineDate 25/01/2027). Antes se usaba closingDate
+  //    primero y se descartaban TODAS las cascade abiertas (dic. 2026).
   //  · Si la fecha resultante está pasada (más de 1 día) → fuera
   //  · Si no hay fecha → mantener (probablemente Forthcoming sin fecha asignada aún)
   // Confiamos en la fecha como verdad. Ignoramos status, latestInfos, budgetOverview cross-checks.
   const filtered = results.filter(r => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const meta = (r as any).metadata || {}
-    // Coge la última fecha del campo correcto según qué exista
-    const closingDate = pickLatestDate(meta.closingDate)
-    const deadlineDate = pickLatestDate(meta.deadlineDate)
-    const effective = closingDate || deadlineDate
+    const effective = latestEUDeadline(meta)
     if (!effective) return true // Sin fecha → conservamos (puede ser forthcoming)
     const t = new Date(effective).getTime()
     if (Number.isNaN(t)) return true
@@ -3935,6 +4055,13 @@ function pickLatestDate(field: any): string {
   return bestIso
 }
 
+/** Fecha de cierre de una call de SEDIA: la más tardía entre closingDate y deadlineDate. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function latestEUDeadline(meta: any): string {
+  const toList = (v: unknown) => (Array.isArray(v) ? v : v ? [v] : [])
+  return pickLatestDate([...toList(meta?.closingDate), ...toList(meta?.deadlineDate)])
+}
+
 // Helper para detectar si TODAS las fechas del array están en el pasado.
 // Útil para descartar calls con deadline expirado aunque SEDIA aún las marque Open.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -4047,10 +4174,14 @@ function normalizeEUCall(raw: any): NormalizedCall | null {
       : (identifier || callId)
 
     // Título (campo verificado: metadata.title)
-    // Para cascades, callTitle/caName suelen tener el nombre del proyecto financiador.
+    // En las cascade, metadata.title es el del TOPIC del que salió el proyecto (p. ej. «Enhancing
+    // working conditions…»); el nombre de la open call está en caName/callTitle
+    // («AGROBOOST Open Call 1 (AGROBOOST-OC1)»). Antes no se encontraban por su nombre.
     const rawTitle = pickFirst(meta.title) || pickFirst(meta.callTitle) || raw.title || ''
+    const cascadeName = pickFirst(meta.caName) || pickFirst(meta.callTitle) || raw.summary || ''
+    const projectAcronym = pickFirst(meta.projectAcronym)
     const title = isCascade
-      ? (rawTitle ? `[Cascade] ${rawTitle}` : `[Cascade] ${identifier}`)
+      ? (cascadeName || (rawTitle ? `${projectAcronym ? `${projectAcronym} · ` : ''}${rawTitle}` : identifier))
       : (rawTitle || externalId)
 
     // ─────────────────────────────────────────────
@@ -4077,6 +4208,7 @@ function normalizeEUCall(raw: any): NormalizedCall | null {
     if (clusterFromId && !framework.includes(clusterFromId)) {
       program += ` — ${clusterFromId}`
     }
+    if (isCascade) program += ` — Cascade funding${projectAcronym ? ` (${projectAcronym})` : ''}`
 
     // Type of action — viene como string array en metadata.typesOfAction
     // Ej. ["Research and Innovation action"], ["HORIZON Coordination and Support Actions"]
@@ -4094,9 +4226,9 @@ function normalizeEUCall(raw: any): NormalizedCall | null {
       statusCode === '31094502' || sortStatus === '2' ? 'open' :
       statusCode === '31094503' || sortStatus === '3' ? 'closed' : 'unknown'
 
-    // Fechas — closingDate primero (cascade), deadlineDate después (topics).
-    // Cogemos la fecha más tardía del array (multi-cut-off → último cut-off).
-    const deadlineRaw = pickLatestDate(meta.closingDate) || pickLatestDate(meta.deadlineDate)
+    // Fecha de cierre: la más tardía entre closingDate y deadlineDate (multi-cut-off → último
+    // cut-off; en las cascade closingDate es la apertura y el plazo real es deadlineDate).
+    const deadlineRaw = latestEUDeadline(meta)
     const openRaw = pickFirst(meta.startDate) || pickFirst(meta.plannedOpeningDate)
 
     // Budget — extracción precisa desde budgetOverview (JSON string complejo).
@@ -4116,14 +4248,25 @@ function normalizeEUCall(raw: any): NormalizedCall | null {
     //      (eso es la budget del TOPIC concreto, no de toda la call).
     //   2) Si no encontramos match, sumamos TODAS las acciones (budget de la call entera).
     //   3) Solo sumamos valores de budgetYearMap (no expected/min/max contribution).
-    const budget = extractEUBudget(pickFirst(meta.budgetOverview), identifier)
+    const cascadeBudget = isCascade ? Number(pickFirst(meta.budget)) : NaN
+    const budget = Number.isFinite(cascadeBudget) && cascadeBudget > 0
+      ? formatEuroCompact(cascadeBudget)
+      : extractEUBudget(pickFirst(meta.budgetOverview), identifier)
 
-    // URL al detalle — construimos a partir del identifier
+    // URL al detalle. Topics: a partir del identifier. Cascade: su propia ficha de «competitive
+    // call» (antes enlazaba al topic del que salió el proyecto, ya cerrado).
     const topicSlug = (identifier || callId).toLowerCase()
-    const url = `https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/${topicSlug}`
+    const cascadeId = pickFirst(meta.callccm2Id)
+    const url = isCascade && cascadeId
+      ? `https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/competitive-calls-cs/${encodeURIComponent(cascadeId)}`
+      : isCascade && (pickFirst(meta.url) || raw.url)
+        ? String(pickFirst(meta.url) || raw.url)
+        : `https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/${topicSlug}`
 
-    // Description — limpiamos HTML del descriptionByte
-    const descSource = pickFirst(meta.descriptionByte) || raw.summary || raw.content || ''
+    // Description — limpiamos HTML del descriptionByte (cascade: «further information» + tareas)
+    const descSource = isCascade
+      ? [pickFirst(meta.furtherInformation), pickFirst(meta.description)].filter(Boolean).join(' ') || raw.summary || ''
+      : pickFirst(meta.descriptionByte) || raw.summary || raw.content || ''
     const description = descSource
       .toString()
       .replace(/<[^>]+>/g, ' ')
@@ -4135,7 +4278,7 @@ function normalizeEUCall(raw: any): NormalizedCall | null {
       externalId,
       source: 'EU_PORTAL',
       title,
-      fundingBody: 'European Commission',
+      fundingBody: isCascade && projectAcronym ? `${projectAcronym} (EU-funded project)` : 'European Commission',
       program,
       typeOfAction: typeOfAction || undefined,
       openDate: openRaw || undefined,

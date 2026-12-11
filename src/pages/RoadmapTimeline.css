@@ -205,6 +205,7 @@
 }
 .rt-tooltip-source--eu_portal { background: #A78BC9; }
 .rt-tooltip-source--bdns { background: #3D1E66; }
+.rt-tooltip-source--manual { background: #6F5A8C; }
 .rt-tooltip-fit {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);

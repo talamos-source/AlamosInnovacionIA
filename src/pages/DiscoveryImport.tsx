@@ -419,7 +419,11 @@ const DiscoveryImport = () => {
                 <span className="di-meta-label">Source</span>
                 <span className="di-meta-source">
                   <span className="di-meta-source-dot" />
-                  {call.source === 'EU_PORTAL' ? 'EU Funding & Tenders Portal' : 'BDNS – Spanish National Grants'}
+                  {call.source === 'EU_PORTAL'
+                    ? 'EU Funding & Tenders Portal'
+                    : call.source === 'MANUAL'
+                      ? 'Added by link'
+                      : 'BDNS – Spanish National Grants'}
                 </span>
               </div>
               <div className="di-meta-row">

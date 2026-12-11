@@ -29,10 +29,13 @@ import { isOutOfProfileForRoadmap } from '../utils/discoveryTriage'
    Tipos
    ============================================================ */
 
+/** MANUAL = añadida en Discovery con «Add by link». */
+type CallSource = 'EU_PORTAL' | 'BDNS' | 'MANUAL'
+
 interface RoadmapRecommendation {
   callId: string
   title: string
-  source: 'EU_PORTAL' | 'BDNS'
+  source: CallSource
   fitScore: number
   reasoning: string
   recommendedMonth: string         // YYYY-MM
@@ -119,7 +122,7 @@ interface FundingProfileLoaded {
 
 interface DiscoveryCall {
   externalId: string
-  source: 'EU_PORTAL' | 'BDNS'
+  source: CallSource
   title: string
   fundingBody: string
   program: string
@@ -132,6 +135,7 @@ interface DiscoveryCall {
   rdiScore?: number
   description?: string
   url?: string
+  geographicScope?: string
 }
 
 /* ============================================================
@@ -233,7 +237,7 @@ const formatRecommendedMonth = (m: string): string => {
   return date.toLocaleString('en-US', { month: 'short', year: 'numeric' })
 }
 
-const sourceLabel = (s: 'EU_PORTAL' | 'BDNS') => (s === 'EU_PORTAL' ? 'EU Portal' : 'BDNS Spain')
+const sourceLabel = (s: CallSource) => (s === 'EU_PORTAL' ? 'EU Portal' : s === 'MANUAL' ? 'Added by link' : 'BDNS Spain')
 
 /**
  * Limpia bracket-tags que el agente a veces añade (heredados de prompts/descripciones).
@@ -538,6 +542,7 @@ const RoadmapPage = () => {
             externalStatus: call.externalStatus,
             rdiScore: call.rdiScore,
             description: call.description,
+            geographicScope: call.geographicScope,
           },
           timeline: activeRoadmap.timeline,
         }),
@@ -754,9 +759,10 @@ const RoadmapPage = () => {
         result: data.roadmap,
       }
 
-      // FIX: usar estado vivo (roadmapsState) NO el snapshot allRoadmaps que es stale.
-      // Sin esto, al generar el 2º roadmap se perdía el 1º guardado.
-      const next = [saved, ...roadmapsState]
+      // Tras la espera de la IA se relee lo guardado (puede haber llegado un roadmap de otro
+      // navegador mientras tanto): así no se pierde ni el anterior ni el que acaba de llegar.
+      const stored = loadAllRoadmaps()
+      const next = [saved, ...(stored.length ? stored : roadmapsState).filter(r => r.id !== saved.id)]
       persistRoadmaps(next)
       setActiveRoadmap(saved)
       setLastSavedAt(new Date().toISOString())

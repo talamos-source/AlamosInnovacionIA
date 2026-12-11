@@ -6,6 +6,15 @@ export const APP_DATA_CHANGED_EVENT = 'appDataChanged'
 /** Disparado tras applySnapshot — páginas re-leen localStorage. */
 export const APP_DATA_SYNC_APPLIED_EVENT = 'appDataSyncApplied'
 
+/** Justo antes de recargar las pantallas tras fusionar cambios de otro navegador. */
+export const APP_DATA_BEFORE_VIEWS_REFRESH_EVENT = 'appDataBeforeViewsRefresh'
+
+/** Las pantallas se han recargado con los datos fusionados. */
+export const APP_DATA_VIEWS_REFRESHED_EVENT = 'appDataViewsRefreshed'
+
+/** Este navegador no tiene sitio para guardar algún apartado (los datos siguen en el servidor). */
+export const APP_DATA_STORAGE_FULL_EVENT = 'appDataStorageFull'
+
 export const APP_DATA_KEYS = [
   'customers',
   'calls',
@@ -17,6 +26,9 @@ export const APP_DATA_KEYS = [
   'users',
   // discoveryCalls → IndexedDB store 'discovery' (no sync server)
   'discoverySources',
+  // Convocatorias añadidas a mano en Discovery con «Add by link»: no las trae
+  // ningún sync, así que se guardan aquí para tenerlas en todos los navegadores.
+  'discoveryManualCalls',
   'fundingProfiles',
   'roadmaps',
   // Briefs (fichas comerciales) generados con IA, indexados por callId.
@@ -161,6 +173,7 @@ const MERGE_ARRAY_KEYS = new Set([
   // tamaño) y NO se sincroniza con el server — es cache local que el
   // usuario refresca pulsando "Sync" cuando quiera.
   'roadmaps',
+  'discoveryManualCalls',
 ])
 
 /**

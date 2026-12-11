@@ -1071,7 +1071,8 @@ const Calls = () => {
 
 interface DiscoveryCall {
   externalId: string
-  source: 'EU_PORTAL' | 'BDNS'
+  /** MANUAL = añadida en Discovery con «Add by link». */
+  source: 'EU_PORTAL' | 'BDNS' | 'MANUAL'
   title: string
   fundingBody?: string
   program?: string
@@ -1096,7 +1097,7 @@ const ImportFromDiscovery = ({
 }) => {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [filter, setFilter] = useState<'all' | 'EU_PORTAL' | 'BDNS'>('all')
+  const [filter, setFilter] = useState<'all' | 'EU_PORTAL' | 'BDNS' | 'MANUAL'>('all')
 
   // discoveryCalls vive en IndexedDB ahora (sin límite ~5MB).
   // Lectura sincrónica inicial desde localStorage por compat con legacy data;
@@ -1262,6 +1263,11 @@ const ImportFromDiscovery = ({
             <button type="button" className={`ci-chip ${filter === 'BDNS' ? 'active' : ''}`} onClick={() => setFilter('BDNS')}>
               BDNS ({discoveryCalls.filter(c => c.source === 'BDNS').length})
             </button>
+            {discoveryCalls.some(c => c.source === 'MANUAL') && (
+              <button type="button" className={`ci-chip ${filter === 'MANUAL' ? 'active' : ''}`} onClick={() => setFilter('MANUAL')}>
+                Por enlace ({discoveryCalls.filter(c => c.source === 'MANUAL').length})
+              </button>
+            )}
           </div>
         </div>
 
@@ -1286,7 +1292,7 @@ const ImportFromDiscovery = ({
                       <strong>{c.title}</strong>
                       <span className="ci-list-meta">
                         <span className={`ci-source-tag ci-source-${c.source.toLowerCase()}`}>
-                          {c.source === 'EU_PORTAL' ? 'EU' : 'BDNS'}
+                          {c.source === 'EU_PORTAL' ? 'EU' : c.source === 'MANUAL' ? 'Enlace' : 'BDNS'}
                         </span>
                         {c.program && <span>· {c.program}</span>}
                         {c.closeDate && <span>· Cierre: {c.closeDate.split('T')[0]}</span>}
