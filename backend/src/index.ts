@@ -14,6 +14,7 @@ import Anthropic from '@anthropic-ai/sdk'
 // grandes (sync de la UE, nov. 2026: AssertionError en client-h1 → reinicio).
 import * as cheerio from 'cheerio/slim'
 import { LinkError, readCallFromUrl, type AiCall } from './callFromUrl.js'
+import { passwordResetMail, sendMail } from './mailer.js'
 
 dotenv.config()
 
@@ -131,12 +132,7 @@ const anthropic = ANTHROPIC_API_KEY
     })
   : null
 
-const GMAIL_CLIENT_ID = process.env.GMAIL_CLIENT_ID || ''
-const GMAIL_CLIENT_SECRET = process.env.GMAIL_CLIENT_SECRET || ''
-const GMAIL_REFRESH_TOKEN = process.env.GMAIL_REFRESH_TOKEN || ''
-const GMAIL_SENDER = process.env.GMAIL_SENDER || ''
-const GMAIL_REDIRECT_URI =
-  process.env.GMAIL_REDIRECT_URI || 'https://developers.google.com/oauthplayground'
+// Correo (restablecer contraseña): BREVO_API_KEY y/o GMAIL_* — se leen en mailer.ts
 
 const signToken = (payload: { id: string; email: string; role: string }) =>
   jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' })
@@ -187,50 +183,10 @@ const createResetToken = () => {
   return { raw, hash }
 }
 
+/** Brevo (como la web) y, si no está o falla, Gmail: ver mailer.ts. */
 const sendPasswordResetEmail = async (to: string, resetLink: string) => {
-  if (!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET || !GMAIL_REFRESH_TOKEN || !GMAIL_SENDER) {
-    throw new Error('Gmail API credentials are not configured.')
-  }
-
-  // googleapis pesa mucho (carga cientos de APIs): solo se importa cuando hace falta enviar un correo
-  const { google } = await import('googleapis')
-  const oAuth2Client = new google.auth.OAuth2(
-    GMAIL_CLIENT_ID,
-    GMAIL_CLIENT_SECRET,
-    GMAIL_REDIRECT_URI
-  )
-  oAuth2Client.setCredentials({ refresh_token: GMAIL_REFRESH_TOKEN })
-
-  const gmail = google.gmail({ version: 'v1', auth: oAuth2Client })
-  const subject = 'Reset your password'
-  const text = `Hello,\n\nUse this link to reset your password (valid for ${PASSWORD_RESET_EXP_MIN} minutes):\n${resetLink}\n\nIf you did not request this, ignore this email.`
-  const html = `
-    <p>Hello,</p>
-    <p>Use this link to reset your password (valid for ${PASSWORD_RESET_EXP_MIN} minutes):</p>
-    <p><a href="${resetLink}">${resetLink}</a></p>
-    <p>If you did not request this, ignore this email.</p>
-  `
-
-  const message = [
-    `From: ${GMAIL_SENDER}`,
-    `To: ${to}`,
-    `Subject: ${subject}`,
-    'MIME-Version: 1.0',
-    'Content-Type: text/html; charset="UTF-8"',
-    '',
-    html || text
-  ].join('\n')
-
-  const encodedMessage = Buffer.from(message)
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '')
-
-  await gmail.users.messages.send({
-    userId: 'me',
-    requestBody: { raw: encodedMessage }
-  })
+  const provider = await sendMail(passwordResetMail(to, resetLink, PASSWORD_RESET_EXP_MIN))
+  console.log(`Password reset email sent via ${provider}`)
 }
 
 // Test público de CORS — devuelve los headers + origin sin auth.
