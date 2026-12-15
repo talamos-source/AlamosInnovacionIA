@@ -98,6 +98,8 @@ const LoginPage = () => {
                 <input
                   type="email"
                   id="login-email"
+                  name="email"
+                  autoComplete="username"
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value)
@@ -117,6 +119,8 @@ const LoginPage = () => {
                 <input
                   type="password"
                   id="login-password"
+                  name="password"
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value)

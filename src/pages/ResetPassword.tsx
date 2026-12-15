@@ -96,15 +96,18 @@ const ResetPassword = () => {
 
           {token ? (
             <form onSubmit={handleResetPassword} className="login-form">
+              {/* Email «readOnly» (no «disabled») y autocomplete: así el gestor de contraseñas del
+                  navegador guarda la nueva para este usuario y no sigue rellenando la antigua al entrar */}
               {email && (
                 <div className="form-group">
                   <label htmlFor="reset-email">Email</label>
                   <input
                     id="reset-email"
                     type="email"
+                    name="email"
+                    autoComplete="username"
                     value={email}
                     readOnly
-                    disabled
                   />
                 </div>
               )}
@@ -113,6 +116,8 @@ const ResetPassword = () => {
                 <input
                   id="new-password"
                   type="password"
+                  name="new-password"
+                  autoComplete="new-password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Enter new password"
@@ -124,6 +129,8 @@ const ResetPassword = () => {
                 <input
                   id="confirm-password"
                   type="password"
+                  name="confirm-password"
+                  autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Confirm new password"
@@ -153,6 +160,8 @@ const ResetPassword = () => {
                 <input
                   id="request-email"
                   type="email"
+                  name="email"
+                  autoComplete="username"
                   value={requestEmail}
                   onChange={(e) => setRequestEmail(e.target.value)}
                   placeholder="Enter your email"
