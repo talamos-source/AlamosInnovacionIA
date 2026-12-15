@@ -853,6 +853,52 @@
   border-color: var(--color-brand-500);
 }
 
+/* Admin · acciones de cada usuario (icono + texto) */
+.admin-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-row-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.admin-row-action svg {
+  flex-shrink: 0;
+}
+
+.admin-row-action:hover {
+  border-color: var(--color-brand-500);
+  background: var(--color-brand-50);
+  color: var(--color-brand-700);
+}
+
+.admin-row-action--danger:hover {
+  border-color: var(--color-danger-500);
+  background: var(--color-danger-50);
+  color: var(--color-danger-700);
+}
+
+.admin-row-action:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
 /* Customers specific styles */
 .customers-toolbar {
   display: flex;

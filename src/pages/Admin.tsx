@@ -415,30 +415,35 @@ const Admin = () => {
                     <td>{user.role || '-'}</td>
                     <td>{projectNames.length > 0 ? projectNames.join(', ') : '-'}</td>
                     <td>
-                      <div className="action-buttons">
+                      {/* Icono + texto: antes eran solo iconos y, con dos estilos .action-btn
+                          chocando, el botón se quedaba sin hueco y salían vacíos (Safari). */}
+                      <div className="admin-row-actions">
                         <button
-                          className="action-btn"
+                          type="button"
+                          className="admin-row-action"
                           onClick={() => handleViewUser(user)}
-                          title="View"
-                          aria-label="View"
+                          title="Open this user's profile"
                         >
-                          <Eye size={16} />
+                          <Eye size={14} />
+                          Profile
                         </button>
                         <button
-                          className="action-btn"
+                          type="button"
+                          className="admin-row-action"
                           onClick={() => handleEditUser(user)}
-                          title="Edit"
-                          aria-label="Edit"
+                          title="Edit name, email, password, role and projects"
                         >
-                          <Pencil size={16} />
+                          <Pencil size={14} />
+                          Edit
                         </button>
                         <button
-                          className="action-btn delete"
+                          type="button"
+                          className="admin-row-action admin-row-action--danger"
                           onClick={() => handleDeleteUser(user)}
-                          title="Delete"
-                          aria-label="Delete"
+                          title="Delete this user"
                         >
-                          <Trash2 size={16} />
+                          <Trash2 size={14} />
+                          Delete
                         </button>
                       </div>
                     </td>

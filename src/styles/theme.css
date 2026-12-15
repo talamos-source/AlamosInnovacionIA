@@ -197,6 +197,12 @@
   border-color: var(--color-border-default);
 }
 
+/* Los iconos de los botones nunca se encogen: Safari los deja a 0 px de ancho si el
+   botón va justo de espacio, y el botón se ve vacío (Admin, dic. 2026). */
+:where(.layout) button > svg {
+  flex-shrink: 0;
+}
+
 /* ----------------------------------------------------------
    BUSCADOR Y FILTROS — buscador alto y filtros en pastilla
    ---------------------------------------------------------- */
