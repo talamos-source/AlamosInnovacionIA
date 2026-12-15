@@ -168,6 +168,20 @@ export const mailErrorHint = (error: string): string | undefined => {
   return undefined
 }
 
+/**
+ * Adónde lleva el enlace del correo de contraseña. El CRM está en privado.alamosinnovacion.com
+ * (APP_BASE_URL apuntaba a www…/private, la web antigua, y el enlace daba 404). Se usa el origen
+ * de la petición solo si es el propio CRM: nunca uno cualquiera, para que nadie pueda pedir un
+ * correo con un enlace (y su token) hacia otra web.
+ */
+export const CRM_URL = 'https://privado.alamosinnovacion.com'
+const CRM_ORIGINS = new Set([CRM_URL, 'http://localhost:5173', 'http://localhost:5174'])
+
+export const resetLinkBase = (origin?: string | string[]): string => {
+  const value = (Array.isArray(origin) ? origin[0] : origin || '').trim().replace(/\/+$/, '').toLowerCase()
+  return CRM_ORIGINS.has(value) ? value : CRM_URL
+}
+
 /** Correo de prueba (Admin → Email → Send test email). */
 export const testMail = (to: string): Mail => ({
   to,

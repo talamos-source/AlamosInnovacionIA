@@ -14,7 +14,7 @@ import Anthropic from '@anthropic-ai/sdk'
 // grandes (sync de la UE, nov. 2026: AssertionError en client-h1 → reinicio).
 import * as cheerio from 'cheerio/slim'
 import { LinkError, readCallFromUrl, type AiCall } from './callFromUrl.js'
-import { brevoKeepAlive, mailErrorHint, passwordResetMail, sendMail, testMail } from './mailer.js'
+import { brevoKeepAlive, mailErrorHint, passwordResetMail, resetLinkBase, sendMail, testMail } from './mailer.js'
 
 dotenv.config()
 
@@ -107,7 +107,7 @@ app.use((req, res, next) =>
 const PORT = process.env.PORT || 4000
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret'
 const ADMIN_SECRET = process.env.ADMIN_SECRET || ''
-const APP_BASE_URL = process.env.APP_BASE_URL || 'https://www.alamosinnovacion.com/private'
+// APP_BASE_URL ya no se usa: el enlace de contraseña va siempre al CRM (resetLinkBase en mailer.ts)
 const PASSWORD_RESET_EXP_MIN = Number(process.env.PASSWORD_RESET_EXP_MIN || '15')
 
 // Email whitelist for Google OAuth login. Comma-separated list of allowed emails.
@@ -314,7 +314,8 @@ app.post('/auth/forgot', async (req, res) => {
     }
   })
 
-  const baseUrl = APP_BASE_URL.replace(/\/$/, '')
+  // El enlace abre el CRM (privado.alamosinnovacion.com), no la web: ver resetLinkBase en mailer.ts
+  const baseUrl = resetLinkBase(req.headers.origin)
   const resetLink = `${baseUrl}/reset-password?token=${raw}&email=${encodeURIComponent(normalizedEmail)}`
 
   try {
