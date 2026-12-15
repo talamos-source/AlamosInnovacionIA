@@ -15,6 +15,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import * as cheerio from 'cheerio/slim'
 import { LinkError, readCallFromUrl, type AiCall } from './callFromUrl.js'
 import { brevoKeepAlive, mailErrorHint, passwordResetMail, resetLinkBase, sendMail, testMail } from './mailer.js'
+import { cleanAdminMessage, moderationMail, validModerationReason } from './colaboraMail.js'
 
 dotenv.config()
 
@@ -189,7 +190,7 @@ const createResetToken = () => {
  */
 const MAIL_STATUS_ID = 'mail-status'
 
-type MailStatus = { ok: boolean; context: 'reset' | 'test'; provider?: string; error?: string; hint?: string }
+type MailStatus = { ok: boolean; context: 'reset' | 'test' | 'colabora'; provider?: string; error?: string; hint?: string }
 
 const recordMailStatus = async (status: MailStatus) => {
   try {
@@ -2900,17 +2901,22 @@ app.get('/admin/colabora/listings', requireAdmin, async (req, res) => {
               l.created_at, l.updated_at, l.published_at, a.email AS account_email, a.status AS account_status`
   const fase3 = `, l.linkedin_authorized_at, l.linkedin_authorized_text, l.support_status,
               p.entity_name AS profile_entity_name, p.country AS profile_country, p.phone AS profile_phone`
+  // Mensaje al autor al rechazar o retirar (migración colabora_admin_message)
+  const adminMessage = `, l.language, l.admin_message, l.admin_message_at`
   const from = `FROM colabora.listings l JOIN colabora.accounts a ON a.id = l.account_id
          LEFT JOIN colabora.profiles p ON p.account_id = l.account_id
          ${where}
          ORDER BY l.updated_at DESC LIMIT 500`
   try {
-    let rows: unknown[]
-    try {
-      rows = await prisma.$queryRawUnsafe<unknown[]>(`${base}${fase3} ${from}`)
-    } catch {
-      // Migración de fase 3 aún no aplicada
-      rows = await prisma.$queryRawUnsafe<unknown[]>(`${base} ${from}`)
+    let rows: unknown[] = []
+    // De lo más reciente a lo más antiguo, por si alguna migración aún no está aplicada
+    for (const cols of [`${fase3}${adminMessage}`, fase3, '']) {
+      try {
+        rows = await prisma.$queryRawUnsafe<unknown[]>(`${base}${cols} ${from}`)
+        break
+      } catch (err) {
+        if (!cols) throw err
+      }
     }
     return res.json({ listings: rows })
   } catch (error) {
@@ -2920,17 +2926,26 @@ app.get('/admin/colabora/listings', requireAdmin, async (req, res) => {
 })
 
 app.post('/admin/colabora/listings/:id/action', requireAdmin, async (req: ColaboraAdminReq, res) => {
-  const { action, reason } = (req.body || {}) as { action?: string; reason?: string }
+  const { action, reason, message, notify } = (req.body || {}) as {
+    action?: string
+    reason?: string
+    /** Mensaje al autor (rechazar / retirar): lo ve en «Mis anuncios» y, si notify, le llega por correo */
+    message?: string
+    notify?: boolean
+  }
   const id = String(req.params.id || '')
   if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ error: 'id inválido' })
+  const adminMessage = cleanAdminMessage(message)
   const sql: Record<string, string> = {
     approve: `UPDATE colabora.listings l SET state = 'publicado', review_flags = '{}', review_pending = false,
                 published_snapshot = colabora.public_snapshot(l), published_at = COALESCE(l.published_at, now()),
                 updated_at = now() WHERE id = $1::uuid RETURNING id`,
     reject: `UPDATE colabora.listings SET state = 'rechazado', review_pending = false, close_reason = $2,
+               admin_message = $3, admin_message_at = CASE WHEN $3::text IS NULL THEN admin_message_at ELSE now() END,
                updated_at = now() WHERE id = $1::uuid RETURNING id`,
     pause: `UPDATE colabora.listings SET state = 'pausado', updated_at = now() WHERE id = $1::uuid RETURNING id`,
     retire: `UPDATE colabora.listings SET state = 'cerrado', close_reason = 'retirado_admin', closed_at = now(),
+               admin_message = $2, admin_message_at = CASE WHEN $2::text IS NULL THEN admin_message_at ELSE now() END,
                updated_at = now() WHERE id = $1::uuid RETURNING id`,
     // Difusión manual supervisada: no cambia el anuncio, solo deja constancia de qué
     // versión pública se compartió y cuándo (requiere autorización y anuncio publicado)
@@ -2941,7 +2956,10 @@ app.post('/admin/colabora/listings/:id/action', requireAdmin, async (req: Colabo
   }
   if (!action || !sql[action]) return res.status(400).json({ error: 'acción no válida' })
   try {
-    const params: unknown[] = action === 'reject' ? [id, String(reason || 'no_cumple_condiciones').slice(0, 300)] : [id]
+    const params: unknown[] =
+      action === 'reject' ? [id, validModerationReason(reason), adminMessage] :
+      action === 'retire' ? [id, adminMessage] :
+      [id]
     const rows = await prisma.$queryRawUnsafe<Array<{ id: string }>>(sql[action], ...params)
     if (rows.length === 0) return res.status(404).json({ error: 'No encontrado' })
     if (action === 'retire' || action === 'reject') {
@@ -2951,7 +2969,38 @@ app.post('/admin/colabora/listings/:id/action', requireAdmin, async (req: Colabo
         id,
       ).catch(() => { /* sin tablas de fase 2 */ })
     }
-    const detail: Record<string, unknown> = { reason: reason || null }
+    // Aviso al autor por correo con el mensaje (si se pidió). Si falla, la acción ya está hecha.
+    let notified = false
+    let notifyError: string | undefined
+    if ((action === 'reject' || action === 'retire') && notify && adminMessage) {
+      try {
+        const [author] = await prisma.$queryRawUnsafe<Array<{ email: string; language: string | null; title: string; call_title: string | null }>>(
+          `SELECT a.email, l.language, l.title, l.call_title
+             FROM colabora.listings l JOIN colabora.accounts a ON a.id = l.account_id
+            WHERE l.id = $1::uuid`,
+          id,
+        )
+        if (!author?.email) throw new Error('author not found')
+        const provider = await sendMail(moderationMail({
+          to: author.email,
+          lang: author.language,
+          kind: action,
+          title: author.title,
+          callTitle: author.call_title,
+          message: adminMessage,
+        }))
+        notified = true
+        await recordMailStatus({ ok: true, context: 'colabora', provider })
+      } catch (err) {
+        notifyError = mailErrorMessage(err)
+        console.error('colabora moderation email failed:', notifyError)
+        await recordMailStatus({ ok: false, context: 'colabora', error: notifyError, hint: mailErrorHint(notifyError) })
+      }
+    }
+    const detail: Record<string, unknown> = {
+      reason: action === 'reject' ? validModerationReason(reason) : reason || null,
+      ...(action === 'reject' || action === 'retire' ? { messageToAuthor: Boolean(adminMessage), notified } : {}),
+    }
     if (action === 'linkedin_shared') {
       const snap = await prisma.$queryRawUnsafe<Array<{ title: string | null; summary: string | null }>>(
         `SELECT published_snapshot->>'title' AS title, published_snapshot->>'summary' AS summary
@@ -2961,7 +3010,7 @@ app.post('/admin/colabora/listings/:id/action', requireAdmin, async (req: Colabo
       detail.sharedVersion = { title: snap[0]?.title || null, summary: snap[0]?.summary || null }
     }
     await colaboraEvent(`admin:${req.auth?.email || '?'}`, `listing_${action}`, id, detail)
-    return res.json({ ok: true })
+    return res.json({ ok: true, notified, ...(notifyError ? { notifyError, notifyHint: mailErrorHint(notifyError) } : {}) })
   } catch (error) {
     console.error('colabora listing action error:', error)
     return res.status(500).json({ error: 'No se pudo aplicar la acción.' })

@@ -11,7 +11,8 @@
    «Forgot password» dejaba de salir sin avisar.
    ============================================================ */
 
-export type Mail = { to: string; subject: string; html: string; text: string }
+/** fromName: nombre del remitente (p. ej. «Colabora · Álamos Innovación»); la dirección es siempre la misma. */
+export type Mail = { to: string; subject: string; html: string; text: string; fromName?: string }
 
 export type MailConfig = {
   brevo?: { apiKey: string; senderEmail: string; senderName: string }
@@ -51,7 +52,7 @@ export const sendViaBrevo = async (cfg: NonNullable<MailConfig['brevo']>, mail: 
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'api-key': cfg.apiKey },
     body: JSON.stringify({
-      sender: { name: cfg.senderName, email: cfg.senderEmail },
+      sender: { name: mail.fromName || cfg.senderName, email: cfg.senderEmail },
       to: [{ email: mail.to }],
       subject: mail.subject,
       htmlContent: mail.html,

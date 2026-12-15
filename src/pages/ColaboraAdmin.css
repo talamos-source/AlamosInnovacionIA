@@ -74,6 +74,17 @@
 /* Fase 3 */
 .ca-notice { margin: 0 0 12px; padding: 10px 14px; border-radius: 8px; background: #ecfdf5; color: #065f46; font-size: 13px; }
 .ca-warn { color: #92400e; background: #fffbeb; padding: 8px 10px; border-radius: 6px; }
+
+/* Rechazar / retirar con mensaje al autor (dic. 2026) */
+.ca-admin-message { white-space: pre-line; margin-top: 4px; }
+.ca-moderation { display: flex; flex-direction: column; gap: 4px; }
+.ca-moderation__title { margin: 0; font-weight: 600; color: var(--color-text-primary); }
+.ca-moderation .form-group { margin-bottom: 12px; }
+.ca-moderation .form-group select,
+.ca-moderation .form-group textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--color-border-default); border-radius: var(--radius-md); font: inherit; font-size: var(--font-size-sm); }
+.ca-moderation .form-group textarea { resize: vertical; line-height: 1.5; }
+.ca-moderation__notify { display: inline-flex; align-items: center; gap: 8px; font-size: var(--font-size-sm); margin-bottom: 4px; }
+.ca-moderation .modal-actions .btn-primary { display: inline-flex; align-items: center; gap: 6px; }
 .ca-metrics__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 16px; }
 .ca-metric { border: 1px solid var(--border-color, #e5e7eb); border-radius: 10px; padding: 14px 16px; background: var(--card-bg, #fff); }
 .ca-metric h3 { margin: 0 0 10px; font-size: 14px; }

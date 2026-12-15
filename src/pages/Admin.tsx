@@ -15,7 +15,7 @@ import './Page.css'
 /** Último envío de correo que guarda el servidor (Admin → Email). */
 interface MailStatus {
   ok: boolean
-  context: 'reset' | 'test'
+  context: 'reset' | 'test' | 'colabora'
   provider?: string
   error?: string
   hint?: string
@@ -490,7 +490,7 @@ const Admin = () => {
           </button>
           {mailStatus && !mailTest.result && (
             <span style={{ fontSize: '0.875rem', color: mailStatus.ok ? '#16a34a' : '#dc2626' }}>
-              Last email{mailStatus.context === 'reset' ? ' (password reset)' : ' (test)'}
+              Last email{mailStatus.context === 'reset' ? ' (password reset)' : mailStatus.context === 'colabora' ? ' (Colabora)' : ' (test)'}
               {mailStatus.at ? ` · ${formatWhen(mailStatus.at)}` : ''}: {mailStatus.ok ? `sent via ${providerName(mailStatus.provider)}` : 'failed'}
             </span>
           )}

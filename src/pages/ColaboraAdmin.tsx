@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, Copy, ExternalLink, HeartHandshake, Loader2, RefreshCw } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
+import Modal from '../components/Modal'
 import { getAiApiBase } from '../utils/aiApiBase'
 import { persistAppData } from '../utils/appData'
 import './Page.css'
@@ -75,6 +76,60 @@ interface AdminListing {
   profile_entity_name?: string | null
   profile_country?: string | null
   profile_phone?: string | null
+  // Mensaje al autor al rechazar o retirar (migración colabora_admin_message)
+  language?: string | null
+  admin_message?: string | null
+  admin_message_at?: string | null
+}
+
+/* ---------- Rechazar o retirar con un mensaje al autor ---------- */
+
+type ModerationAction = 'reject' | 'retire'
+type ModerationReason = 'es_oferta' | 'es_demanda' | 'datos_identificativos' | 'convocatoria' | 'otro'
+
+const MODERATION_REASON_LABEL: Record<ModerationReason, string> = {
+  es_oferta: 'Es una oferta, no una demanda',
+  es_demanda: 'Es una demanda, no una oferta',
+  datos_identificativos: 'Incluye datos identificativos',
+  convocatoria: 'No encaja con la convocatoria',
+  otro: 'Otro motivo',
+}
+
+/** Texto propuesto (editable) en el idioma del anuncio. */
+const MODERATION_TEMPLATE: Record<'es' | 'en', Record<ModerationReason, string>> = {
+  es: {
+    es_oferta:
+      'Tu anuncio se ha publicado como demanda, pero describe sobre todo lo que ofrece tu entidad (servicios, capacidades o experiencia) y no el socio o la capacidad que buscas para tu propuesta. Si quieres darte a conocer para participar en propuestas de otros, publícalo de nuevo como «Oferta de colaboración». Si de verdad buscas un socio, indica qué perfil necesitas y para qué tareas.',
+    es_demanda:
+      'Tu anuncio se ha publicado como oferta, pero describe el socio o la capacidad que buscas. Publícalo de nuevo como «Demanda de colaboración» para que lo encuentren quienes pueden aportarlo.',
+    datos_identificativos:
+      'El anuncio incluye datos que permiten identificaros (nombre de la entidad o de personas, web, correo o teléfono). Publícalo de nuevo sin esos datos: en Colabora solo se comparten cuando las dos partes aceptan el contacto.',
+    convocatoria: 'El contenido no encaja con la convocatoria elegida. Publícalo de nuevo en la convocatoria que corresponda.',
+    otro: '',
+  },
+  en: {
+    es_oferta:
+      'Your post was published as a request, but it mostly describes what your organisation offers (services, capabilities or experience) rather than the partner or capability you are looking for. If you want to introduce yourself to take part in other people\'s proposals, post it again as a «Collaboration offer». If you really are looking for a partner, say what profile you need and for which tasks.',
+    es_demanda:
+      'Your post was published as an offer, but it describes the partner or capability you are looking for. Post it again as a «Collaboration request» so that those who can provide it find it.',
+    datos_identificativos:
+      'The post includes details that identify you (name of the organisation or people, website, email or phone). Post it again without them: in Colabora they are only shared when both sides accept the contact.',
+    convocatoria: 'The content does not fit the chosen call. Post it again under the right call.',
+    otro: '',
+  },
+}
+
+const suggestedReason = (l: AdminListing): ModerationReason =>
+  l.review_flags?.includes('modo') ? 'es_oferta'
+    : l.review_flags?.some((f) => ['email', 'url', 'telefono', 'nombre'].includes(f)) ? 'datos_identificativos'
+      : 'otro'
+
+interface ModerationDraft {
+  listing: AdminListing
+  action: ModerationAction
+  reason: ModerationReason
+  message: string
+  notify: boolean
 }
 
 interface Metrics {
@@ -144,7 +199,10 @@ const CLOSE_REASON: Record<string, string> = {
   necesidad_retirada: 'Ya no lo necesita', otro: 'Otro motivo', retirado_admin: 'Retirado por administración',
 }
 const SUPPORT_STATE: Record<string, string> = { pendiente: 'Pendiente', en_crm: 'En el CRM', descartada: 'Descartada' }
-const FLAG: Record<string, string> = { email: 'correo', url: 'web', telefono: 'teléfono', nombre: 'nombre propio', duplicado: 'duplicado' }
+const FLAG: Record<string, string> = {
+  email: 'correo', url: 'web', telefono: 'teléfono', nombre: 'nombre propio', duplicado: 'duplicado',
+  modo: 'demanda que parece una oferta',
+}
 const TABS: Array<{ key: Tab; label: string }> = [
   { key: 'pending', label: 'Pendientes de revisión' },
   { key: 'published', label: 'Publicados' },
@@ -248,6 +306,7 @@ const ColaboraAdmin = () => {
   const [copiedShare, setCopiedShare] = useState<string | null>(null)
   const [metrics, setMetrics] = useState<Metrics | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [moderation, setModeration] = useState<ModerationDraft | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -284,17 +343,52 @@ const ColaboraAdmin = () => {
     )
   }
 
-  const act = async (id: string, action: 'approve' | 'reject' | 'pause' | 'retire') => {
-    let reason: string | undefined
-    if (action === 'reject') {
-      const r = window.prompt('Motivo del rechazo (se registra):', 'No cumple las condiciones de publicación')
-      if (r === null) return
-      reason = r
-    }
-    if (action === 'retire' && !window.confirm('¿Retirar este anuncio de Colabora?')) return
+  const act = async (id: string, action: 'approve' | 'pause') => {
     setBusy(id)
     try {
-      await api(`/admin/colabora/listings/${id}/action`, { method: 'POST', body: JSON.stringify({ action, reason }) })
+      await api(`/admin/colabora/listings/${id}/action`, { method: 'POST', body: JSON.stringify({ action }) })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** Rechazar o retirar: abre la ventana con el motivo y el mensaje para el autor. */
+  const openModeration = (l: AdminListing, action: ModerationAction) => {
+    const reason = suggestedReason(l)
+    const lang = l.language === 'en' ? 'en' : 'es'
+    setNotice(null)
+    setModeration({ listing: l, action, reason, message: MODERATION_TEMPLATE[lang][reason], notify: true })
+  }
+
+  const changeModerationReason = (reason: ModerationReason) => {
+    setModeration((m) => {
+      if (!m) return m
+      const lang = m.listing.language === 'en' ? 'en' : 'es'
+      // Si el texto era el propuesto (o estaba vacío), se cambia por el del nuevo motivo
+      const wasTemplate = !m.message.trim() || m.message === MODERATION_TEMPLATE[lang][m.reason]
+      return { ...m, reason, message: wasTemplate ? MODERATION_TEMPLATE[lang][reason] : m.message }
+    })
+  }
+
+  const confirmModeration = async () => {
+    if (!moderation) return
+    const { listing, action, reason, message, notify } = moderation
+    setBusy(listing.id)
+    try {
+      const r = await api<{ ok: boolean; notified?: boolean; notifyError?: string; notifyHint?: string }>(
+        `/admin/colabora/listings/${listing.id}/action`,
+        { method: 'POST', body: JSON.stringify({ action, reason, message: message.trim() || undefined, notify: notify && Boolean(message.trim()) }) },
+      )
+      const done = action === 'reject' ? 'Anuncio rechazado' : 'Anuncio retirado'
+      setNotice(
+        r.notified ? `${done}. Se ha enviado el mensaje al autor por correo.`
+          : r.notifyError ? `${done}, pero el correo al autor no se pudo enviar: ${r.notifyHint || r.notifyError}`
+            : message.trim() ? `${done}. El autor verá el mensaje en «Mis anuncios».` : `${done}.`,
+      )
+      setModeration(null)
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error')
@@ -575,19 +669,27 @@ const ColaboraAdmin = () => {
                   </p>
                   <h3 className="ca-item__title">{l.title}</h3>
                   <p className="ca-item__call">{l.call_title}{l.call_close_date ? ` · cierre ${new Date(l.call_close_date).toLocaleDateString('es-ES')}` : ''}</p>
+                  {l.state === 'rechazado' && l.close_reason && MODERATION_REASON_LABEL[l.close_reason as ModerationReason] && (
+                    <p className="ca-hint">Motivo: {MODERATION_REASON_LABEL[l.close_reason as ModerationReason]}</p>
+                  )}
+                  {l.admin_message && ['rechazado', 'cerrado'].includes(l.state) && (
+                    <p className="ca-hint ca-admin-message">
+                      Mensaje al autor{l.admin_message_at ? ` (${fmt(l.admin_message_at)})` : ''}: {l.admin_message}
+                    </p>
+                  )}
                 </div>
                 <div className="ca-item__actions">
                   {(l.state === 'pendiente' || l.review_pending) && (
                     <>
                       <button type="button" className="btn-primary" disabled={busy === l.id} onClick={() => void act(l.id, 'approve')}>Aprobar</button>
-                      <button type="button" className="btn-secondary" disabled={busy === l.id} onClick={() => void act(l.id, 'reject')}>Rechazar</button>
+                      <button type="button" className="btn-secondary" disabled={busy === l.id} onClick={() => openModeration(l, 'reject')}>Rechazar…</button>
                     </>
                   )}
                   {l.state === 'publicado' && (
                     <button type="button" className="btn-secondary" disabled={busy === l.id} onClick={() => void act(l.id, 'pause')}>Pausar</button>
                   )}
                   {!['cerrado', 'rechazado'].includes(l.state) && (
-                    <button type="button" className="ca-link" disabled={busy === l.id} onClick={() => void act(l.id, 'retire')}>Retirar</button>
+                    <button type="button" className="ca-link" disabled={busy === l.id} onClick={() => openModeration(l, 'retire')}>Retirar…</button>
                   )}
                   <button type="button" className="ca-link" onClick={() => setExpanded(expanded === l.id ? null : l.id)}>
                     {expanded === l.id ? 'Ocultar' : 'Ver detalle'}
@@ -672,6 +774,74 @@ const ColaboraAdmin = () => {
           ))}
         </ul>
       )}
+
+      <Modal
+        isOpen={Boolean(moderation)}
+        onClose={() => setModeration(null)}
+        title={moderation?.action === 'retire' ? 'Retirar anuncio' : 'Rechazar anuncio'}
+      >
+        {moderation && (
+          <div className="ca-moderation">
+            <p className="ca-moderation__title">«{moderation.listing.title}»</p>
+            <p className="ca-hint">
+              {MODE[moderation.listing.mode]} · {moderation.listing.call_title}
+              {moderation.listing.language === 'en' ? ' · anuncio en inglés' : ''}
+            </p>
+            {moderation.action === 'reject' && moderation.listing.review_pending && moderation.listing.state !== 'pendiente' && (
+              <p className="ca-hint ca-warn">
+                Es un anuncio publicado con una edición pendiente: al rechazar se retira el anuncio entero, no solo la edición.
+              </p>
+            )}
+            <div className="form-group">
+              <label htmlFor="ca-mod-reason">Motivo</label>
+              <select
+                id="ca-mod-reason"
+                value={moderation.reason}
+                onChange={(e) => changeModerationReason(e.target.value as ModerationReason)}
+              >
+                {(Object.keys(MODERATION_REASON_LABEL) as ModerationReason[]).map((r) => (
+                  <option key={r} value={r}>{MODERATION_REASON_LABEL[r]}</option>
+                ))}
+              </select>
+            </div>
+            <div className="form-group">
+              <label htmlFor="ca-mod-msg">Mensaje para el autor</label>
+              <textarea
+                id="ca-mod-msg"
+                rows={7}
+                value={moderation.message}
+                onChange={(e) => setModeration((m) => (m ? { ...m, message: e.target.value } : m))}
+                placeholder="Explica en pocas líneas por qué no se publica y qué puede hacer."
+              />
+              <span className="ca-hint">
+                Lo verá en «Mis anuncios»{moderation.listing.language === 'en' ? '. El anuncio está en inglés, así que el texto propuesto también' : ''}.
+              </span>
+            </div>
+            <label className="checkbox-label ca-moderation__notify">
+              <input
+                type="checkbox"
+                checked={moderation.notify && Boolean(moderation.message.trim())}
+                disabled={!moderation.message.trim()}
+                onChange={(e) => setModeration((m) => (m ? { ...m, notify: e.target.checked } : m))}
+              />
+              Enviárselo también por correo
+            </label>
+            <div className="modal-actions">
+              <button type="button" className="btn-secondary" onClick={() => setModeration(null)}>Cancelar</button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={busy === moderation.listing.id}
+                onClick={() => void confirmModeration()}
+              >
+                {busy === moderation.listing.id ? <Loader2 size={14} className="ca-spin" /> : null}
+                {moderation.action === 'retire' ? 'Retirar' : 'Rechazar'}
+                {moderation.notify && moderation.message.trim() ? ' y avisar' : ''}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }
