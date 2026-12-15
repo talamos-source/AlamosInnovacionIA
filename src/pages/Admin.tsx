@@ -1,10 +1,34 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, Plus, Eye, Pencil, Trash2, Settings, Upload, Download } from 'lucide-react'
+import { Search, Plus, Eye, Pencil, Settings, Upload, Download, Mail, RefreshCw, Loader2 } from 'lucide-react'
 import Modal from '../components/Modal'
 import { useAuth } from '../contexts/AuthContext'
-import { APP_DATA_UPDATED_AT_KEY, applySnapshot, getLocalSnapshot } from '../utils/appData'
+import {
+  APP_DATA_CHANGED_EVENT,
+  APP_DATA_KEYS,
+  getLocalSnapshot,
+  isQuotaExceededError,
+  persistAppData,
+} from '../utils/appData'
 import './Page.css'
+
+/** Último envío de correo que guarda el servidor (Admin → Email). */
+interface MailStatus {
+  ok: boolean
+  context: 'reset' | 'test'
+  provider?: string
+  error?: string
+  hint?: string
+  at?: string
+}
+
+const formatWhen = (iso?: string) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
+const providerName = (p?: string) => (p === 'brevo' ? 'Brevo' : p === 'gmail' ? 'Gmail' : p || '')
 
 interface UserRow {
   name?: string
@@ -28,8 +52,9 @@ const Admin = () => {
   const [roleFilter, setRoleFilter] = useState('All')
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
   const [selectedUser, setSelectedUser] = useState<UserRow | null>(null)
+  const [mailStatus, setMailStatus] = useState<MailStatus | null>(null)
+  const [mailTest, setMailTest] = useState<{ sending: boolean; result?: MailStatus & { to?: string } }>({ sending: false })
   const [projects, setProjects] = useState<ProjectOption[]>([])
   const [formData, setFormData] = useState({
     name: '',
@@ -195,44 +220,56 @@ const Admin = () => {
     setIsEditModalOpen(true)
   }
 
-  const handleDeleteUser = (user: UserRow) => {
-    setSelectedUser(user)
-    setIsDeleteModalOpen(true)
-  }
-
   const handleCompanySettings = () => {
     navigate('/company-settings')
   }
 
-  const uploadSnapshot = async (snapshot: Record<string, string>) => {
+  /* Correo: último resultado guardado en el servidor y botón de prueba */
+  useEffect(() => {
+    if (!isAdmin) return
+    const token = localStorage.getItem('authToken')
+    if (!token) return
+    let cancelled = false
+    fetch(`${API_BASE}/admin/mail-status`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body: { status?: MailStatus | null } | null) => {
+        if (!cancelled && body?.status) setMailStatus(body.status)
+      })
+      .catch(() => { /* sin estado: no pasa nada */ })
+    return () => { cancelled = true }
+  }, [isAdmin, API_BASE])
+
+  const handleTestEmail = async () => {
     const token = localStorage.getItem('authToken')
     if (!token) {
-      setDataSyncError('No auth token found. Please login again.')
-      return false
+      setMailTest({ sending: false, result: { ok: false, context: 'test', error: 'Your session has expired. Sign in again.' } })
+      return
     }
+    setMailTest({ sending: true })
     try {
-      const response = await fetch(`${API_BASE}/app-data`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ data: snapshot })
+      const response = await fetch(`${API_BASE}/admin/test-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       })
-      if (!response.ok) {
-        setDataSyncError('Failed to upload data to server.')
-        return false
-      }
-      const now = new Date().toISOString()
-      localStorage.setItem(APP_DATA_UPDATED_AT_KEY, now)
-      setDataSyncMessage('Data uploaded successfully.')
-      return true
-    } catch (error) {
-      console.error('Upload snapshot error:', error)
-      setDataSyncError('Failed to upload data to server.')
-      return false
+      const body = await response.json().catch(() => ({})) as { ok?: boolean; provider?: string; to?: string; error?: string; hint?: string }
+      const result: MailStatus & { to?: string } = response.ok && body.ok
+        ? { ok: true, context: 'test', provider: body.provider, to: body.to, at: new Date().toISOString() }
+        : {
+            ok: false,
+            context: 'test',
+            error: body.error || (response.status === 404 ? 'The server does not have this test yet (deploy pending).' : `HTTP ${response.status}`),
+            hint: body.hint,
+            at: new Date().toISOString(),
+          }
+      setMailTest({ sending: false, result })
+      setMailStatus(result)
+    } catch {
+      setMailTest({ sending: false, result: { ok: false, context: 'test', error: 'Could not reach the server. Try again in a minute.' } })
     }
   }
+
+  /** Los datos se guardan en el servidor solos; esto solo adelanta la sincronización. */
+  const requestSync = () => window.dispatchEvent(new Event(APP_DATA_CHANGED_EVENT))
 
   const handleExportData = () => {
     setDataSyncMessage('')
@@ -248,42 +285,42 @@ const Admin = () => {
     setDataSyncMessage('Exported local data.')
   }
 
+  /**
+   * Importa una copia exportada: los apartados del archivo sustituyen a los actuales y la
+   * sincronización los guarda en el servidor. Los que no vienen en el archivo no se tocan
+   * (antes se borraban de este navegador).
+   */
   const handleImportData = async (file: File) => {
     setDataSyncMessage('')
     setDataSyncError('')
+    let parsed: Record<string, unknown>
     try {
-      const text = await file.text()
-      const parsed = JSON.parse(text) as Record<string, string>
-      applySnapshot(parsed)
-      await uploadSnapshot(parsed)
-      setDataSyncMessage('Imported data and synced to server.')
-    } catch (error) {
-      console.error('Import data error:', error)
+      parsed = JSON.parse(await file.text())
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object')
+    } catch {
       setDataSyncError('Invalid file format. Please upload a JSON export.')
-    }
-  }
-
-  const handleUploadLocalData = async () => {
-    setDataSyncMessage('')
-    setDataSyncError('')
-    const snapshot = getLocalSnapshot()
-    if (Object.keys(snapshot).length === 0) {
-      setDataSyncError('No local data found to upload.')
       return
     }
-    await uploadSnapshot(snapshot)
+    const keys = APP_DATA_KEYS.filter((key) => typeof parsed[key] === 'string')
+    if (keys.length === 0) {
+      setDataSyncError('This file has no CRM data to import.')
+      return
+    }
+    try {
+      for (const key of keys) persistAppData(key, parsed[key] as string)
+      setDataSyncMessage(`Imported ${keys.length} sections. They will be saved to the server in a few seconds. Reload the page to see them.`)
+    } catch (error) {
+      console.error('Import data error:', error)
+      setDataSyncError(isQuotaExceededError(error)
+        ? 'This browser has no space left for that data. Try importing it in another browser.'
+        : 'The data could not be imported.')
+    }
   }
 
-  const handleResetServerData = async () => {
-    setDataSyncMessage('')
+  const handleSyncNow = () => {
     setDataSyncError('')
-    const emptySnapshot: Record<string, string> = {}
-    applySnapshot(emptySnapshot)
-    localStorage.removeItem(APP_DATA_UPDATED_AT_KEY)
-    const success = await uploadSnapshot(emptySnapshot)
-    if (success) {
-      setDataSyncMessage('Server data reset. Start with a clean slate.')
-    }
+    requestSync()
+    setDataSyncMessage('Syncing with the server… (it also happens automatically every few seconds).')
   }
 
   const handleUpdateUser = (e: React.FormEvent) => {
@@ -328,12 +365,6 @@ const Admin = () => {
       ...formData,
       projectIds: formData.projectIds.filter((id) => id !== projectId)
     })
-  }
-
-  const confirmDeleteUser = () => {
-    window.alert('La eliminación está desactivada para mantener el histórico de usuarios.')
-    setIsDeleteModalOpen(false)
-    setSelectedUser(null)
   }
 
   return (
@@ -436,15 +467,7 @@ const Admin = () => {
                           <Pencil size={14} />
                           Edit
                         </button>
-                        <button
-                          type="button"
-                          className="admin-row-action admin-row-action--danger"
-                          onClick={() => handleDeleteUser(user)}
-                          title="Delete this user"
-                        >
-                          <Trash2 size={14} />
-                          Delete
-                        </button>
+                        {/* Sin «Delete»: borrar usuarios está desactivado (se conserva el histórico) */}
                       </div>
                     </td>
                   </tr>
@@ -456,9 +479,48 @@ const Admin = () => {
       </div>
 
       <div className="content-section" style={{ marginTop: '2rem' }}>
+        <h2>Email</h2>
+        <p className="page-subtitle">
+          Password reset emails are sent with Brevo (Gmail as a backup). Send yourself a test to check that it works.
+        </p>
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <button className="btn-secondary" onClick={handleTestEmail} disabled={mailTest.sending}>
+            {mailTest.sending ? <Loader2 size={16} className="dt-spin" /> : <Mail size={16} />}
+            {mailTest.sending ? 'Sending…' : 'Send test email'}
+          </button>
+          {mailStatus && !mailTest.result && (
+            <span style={{ fontSize: '0.875rem', color: mailStatus.ok ? '#16a34a' : '#dc2626' }}>
+              Last email{mailStatus.context === 'reset' ? ' (password reset)' : ' (test)'}
+              {mailStatus.at ? ` · ${formatWhen(mailStatus.at)}` : ''}: {mailStatus.ok ? `sent via ${providerName(mailStatus.provider)}` : 'failed'}
+            </span>
+          )}
+        </div>
+        {mailTest.result?.ok && (
+          <div style={{ marginTop: '0.75rem', color: '#16a34a' }}>
+            Sent via {providerName(mailTest.result.provider)} to {mailTest.result.to}. Check your inbox (and spam).
+          </div>
+        )}
+        {(() => {
+          const failed = mailTest.result && !mailTest.result.ok ? mailTest.result : (!mailTest.result && mailStatus && !mailStatus.ok ? mailStatus : null)
+          if (!failed) return null
+          return (
+            <div style={{ marginTop: '0.75rem', color: '#dc2626' }}>
+              <div><strong>{failed.hint || 'The email could not be sent.'}</strong></div>
+              {failed.error && (
+                <div style={{ marginTop: '0.25rem', fontSize: '0.8125rem', color: 'var(--color-text-muted)', wordBreak: 'break-word' }}>
+                  Details: {failed.error}
+                </div>
+              )}
+            </div>
+          )
+        })()}
+      </div>
+
+      <div className="content-section" style={{ marginTop: '2rem' }}>
         <h2>Data Sync</h2>
         <p className="page-subtitle">
-          Export Safari data, import it here, or upload current data to the server so it appears in all browsers.
+          Your data syncs with the server automatically in every browser. Here you can download a copy, or import one:
+          the sections in the file replace the current ones and are saved to the server.
         </p>
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
           <button className="btn-secondary" onClick={handleExportData}>
@@ -481,11 +543,9 @@ const Admin = () => {
               }}
             />
           </label>
-          <button className="btn-primary" onClick={handleUploadLocalData}>
-            Upload Local Data to Server
-          </button>
-          <button className="btn-alert" onClick={handleResetServerData}>
-            Reset Server Data
+          <button className="btn-secondary" onClick={handleSyncNow}>
+            <RefreshCw size={16} />
+            Sync now
           </button>
         </div>
         {dataSyncMessage && <div style={{ marginTop: '0.75rem', color: '#16a34a' }}>{dataSyncMessage}</div>}
@@ -719,23 +779,6 @@ const Admin = () => {
         </form>
       </Modal>
 
-      <Modal
-        isOpen={isDeleteModalOpen}
-        onClose={() => setIsDeleteModalOpen(false)}
-        title="Delete User"
-      >
-        <div className="form-section">
-          <p>La eliminación está desactivada para mantener el histórico de usuarios.</p>
-          <div className="form-actions">
-            <button type="button" className="btn-secondary" onClick={() => setIsDeleteModalOpen(false)}>
-              Close
-            </button>
-            <button type="button" className="btn-danger" onClick={confirmDeleteUser}>
-              Ok
-            </button>
-          </div>
-        </div>
-      </Modal>
         </>
       )}
     </div>

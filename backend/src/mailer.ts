@@ -64,6 +64,26 @@ export const sendViaBrevo = async (cfg: NonNullable<MailConfig['brevo']>, mail: 
   }
 }
 
+/**
+ * Brevo desactiva una clave que lleva 90 días sin ninguna llamada correcta. Consulta ligera
+ * (una plantilla de correo transaccional): vale con el permiso «Transactional email».
+ * null = no hay clave de Brevo configurada.
+ */
+export const brevoKeepAlive = async (
+  cfg: MailConfig = mailConfigFromEnv(),
+  doFetch: typeof fetch = fetch,
+): Promise<{ ok: boolean; status: number } | null> => {
+  if (!cfg.brevo) return null
+  try {
+    const res = await doFetch('https://api.brevo.com/v3/smtp/templates?limit=1&offset=0', {
+      headers: { Accept: 'application/json', 'api-key': cfg.brevo.apiKey },
+    })
+    return { ok: res.ok, status: res.status }
+  } catch {
+    return { ok: false, status: 0 }
+  }
+}
+
 /** Asunto con tildes u otros caracteres: codificado para la cabecera (RFC 2047). */
 const encodeHeader = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`)
 
@@ -120,6 +140,44 @@ export const sendMail = async (
   if (failures.length === 0) throw new Error('No email provider configured (set BREVO_API_KEY or GMAIL_*).')
   throw new Error(failures.join(' | '))
 }
+
+/**
+ * Qué hacer según el error (se enseña en Admin → Email). El texto del error viene de
+ * sendMail: «Brevo: …» si se intentó Brevo, «Gmail: …» si se intentó Gmail.
+ */
+export const mailErrorHint = (error: string): string | undefined => {
+  const brevoTried = /Brevo:/.test(error)
+  if (/No email provider configured/.test(error)) {
+    return 'No email service is set up on the server: add BREVO_API_KEY in Render → Environment.'
+  }
+  if (/unrecogni[sz]ed IP/i.test(error)) {
+    return 'Brevo blocked the server\'s IP address. In Brevo, open Security → Authorised IPs and authorise it, or turn that restriction off.'
+  }
+  if (brevoTried && /Brevo 401/.test(error)) {
+    return 'Brevo did not accept the key. In Render, BREVO_API_KEY must be a Brevo API key (it starts with xkeysib-), not an SMTP key (xsmtpsib-).'
+  }
+  if (brevoTried && /sender/i.test(error)) {
+    return 'Brevo did not accept the sender contacto@alamosinnovacion.com: check it is validated in Brevo (Senders & domains).'
+  }
+  if (brevoTried && /Brevo 40[23]/.test(error)) {
+    return 'Brevo refused to send the email: check the Brevo account (plan, transactional emails enabled).'
+  }
+  if (!brevoTried && /invalid_grant/.test(error)) {
+    return 'BREVO_API_KEY is not set on the server, and the Gmail backup permission has expired: add BREVO_API_KEY in Render → Environment.'
+  }
+  return undefined
+}
+
+/** Correo de prueba (Admin → Email → Send test email). */
+export const testMail = (to: string): Mail => ({
+  to,
+  subject: 'Test email · Álamos Innovación CRM',
+  text: 'This is a test email from the Álamos Innovación CRM. If you received it, password reset emails work.',
+  html: `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#1a1325;max-width:560px">
+    <p>Hello,</p>
+    <p>This is a test email from the Álamos Innovación CRM. If you received it, password reset emails work.</p>
+  </div>`,
+})
 
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))

@@ -14,7 +14,7 @@ import Anthropic from '@anthropic-ai/sdk'
 // grandes (sync de la UE, nov. 2026: AssertionError en client-h1 → reinicio).
 import * as cheerio from 'cheerio/slim'
 import { LinkError, readCallFromUrl, type AiCall } from './callFromUrl.js'
-import { passwordResetMail, sendMail } from './mailer.js'
+import { brevoKeepAlive, mailErrorHint, passwordResetMail, sendMail, testMail } from './mailer.js'
 
 dotenv.config()
 
@@ -183,10 +183,42 @@ const createResetToken = () => {
   return { raw, hash }
 }
 
+/**
+ * Último resultado de envío de correo, guardado en AppData (id 'mail-status') para verlo
+ * en Admin → Email aunque el registro de Render no esté disponible. Sin direcciones.
+ */
+const MAIL_STATUS_ID = 'mail-status'
+
+type MailStatus = { ok: boolean; context: 'reset' | 'test'; provider?: string; error?: string; hint?: string }
+
+const recordMailStatus = async (status: MailStatus) => {
+  try {
+    const data = { ...status, at: new Date().toISOString() }
+    await prisma.appData.upsert({
+      where: { id: MAIL_STATUS_ID },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      create: { id: MAIL_STATUS_ID, data: data as any },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      update: { data: data as any },
+    })
+  } catch (err) {
+    console.warn('mail-status not saved:', err)
+  }
+}
+
+const mailErrorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 600)
+
 /** Brevo (como la web) y, si no está o falla, Gmail: ver mailer.ts. */
 const sendPasswordResetEmail = async (to: string, resetLink: string) => {
-  const provider = await sendMail(passwordResetMail(to, resetLink, PASSWORD_RESET_EXP_MIN))
-  console.log(`Password reset email sent via ${provider}`)
+  try {
+    const provider = await sendMail(passwordResetMail(to, resetLink, PASSWORD_RESET_EXP_MIN))
+    console.log(`Password reset email sent via ${provider}`)
+    await recordMailStatus({ ok: true, context: 'reset', provider })
+  } catch (err) {
+    const error = mailErrorMessage(err)
+    await recordMailStatus({ ok: false, context: 'reset', error, hint: mailErrorHint(error) })
+    throw err
+  }
 }
 
 // Test público de CORS — devuelve los headers + origin sin auth.
@@ -291,6 +323,34 @@ app.post('/auth/forgot', async (req, res) => {
   } catch (error) {
     console.error('Failed to send reset email:', error)
     return res.status(500).json({ error: 'Failed to send reset email.' })
+  }
+})
+
+/* Admin → Email: probar el envío de correo y ver el último resultado (con la pista de qué hacer) */
+app.get('/admin/mail-status', requireAdmin, async (_req, res) => {
+  try {
+    const record = await prisma.appData.findUnique({ where: { id: MAIL_STATUS_ID } })
+    res.set('Cache-Control', 'no-store')
+    return res.json({ status: record?.data ?? null })
+  } catch (err) {
+    console.error('mail-status error:', err)
+    return res.status(500).json({ error: 'Could not read the email status.' })
+  }
+})
+
+app.post('/admin/test-email', requireAdmin, async (req, res) => {
+  const to = (req as express.Request & { auth?: AuthPayload }).auth?.email
+  if (!to) return res.status(400).json({ ok: false, error: 'Your session has no email address. Sign in again.' })
+  try {
+    const provider = await sendMail(testMail(to))
+    await recordMailStatus({ ok: true, context: 'test', provider })
+    return res.json({ ok: true, provider, to })
+  } catch (err) {
+    const error = mailErrorMessage(err)
+    const hint = mailErrorHint(error)
+    console.error('Test email failed:', error)
+    await recordMailStatus({ ok: false, context: 'test', error, hint })
+    return res.status(502).json({ ok: false, error, hint })
   }
 })
 
@@ -4780,4 +4840,13 @@ app.listen(PORT, () => {
     console.log(`✅ Anthropic configured with model: ${CLAUDE_MODEL}`)
   }
   console.log('🔭 Discovery endpoint ready at POST /discovery/sync')
+
+  // Brevo desactiva una clave de API que pasa 90 días sin una llamada correcta, y los correos
+  // de contraseña son poco frecuentes: una consulta ligera al arrancar y cada día la mantiene viva.
+  const keepBrevoAlive = async () => {
+    const result = await brevoKeepAlive()
+    if (result !== null && !result.ok) console.warn(`Brevo keep-alive failed: HTTP ${result.status}`)
+  }
+  setTimeout(() => void keepBrevoAlive(), 60_000).unref()
+  setInterval(() => void keepBrevoAlive(), 24 * 60 * 60 * 1000).unref()
 })
