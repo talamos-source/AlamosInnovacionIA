@@ -67,6 +67,7 @@ interface AdminListing {
   created_at: string
   updated_at: string
   published_at: string | null
+  closed_at?: string | null
   account_email: string
   account_status: string
   // Fase 3 (si la migración está aplicada)
@@ -93,6 +94,14 @@ const MODERATION_REASON_LABEL: Record<ModerationReason, string> = {
   datos_identificativos: 'Incluye datos identificativos',
   convocatoria: 'No encaja con la convocatoria',
   otro: 'Otro motivo',
+}
+
+/** Motivos con los que el autor cierra su anuncio en la web. */
+const AUTHOR_CLOSE_REASON_LABEL: Record<string, string> = {
+  encontrada_aqui: 'encontró colaboración en Colabora',
+  encontrada_otro_medio: 'encontró colaboración por otro medio',
+  necesidad_retirada: 'ya no lo necesita',
+  otro: 'otro motivo',
 }
 
 /** Texto propuesto (editable) en el idioma del anuncio. */
@@ -347,6 +356,39 @@ const ColaboraAdmin = () => {
     setBusy(id)
     try {
       await api(`/admin/colabora/listings/${id}/action`, { method: 'POST', body: JSON.stringify({ action }) })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** Reabrir un anuncio cerrado (por el autor o retirado) o rechazado. */
+  const reopen = async (l: AdminListing) => {
+    const hasPublic = Boolean(l.published_snapshot)
+    const what = l.state === 'rechazado'
+      ? hasPublic
+        ? 'Se deshace el rechazo: vuelve a publicarse la versión aprobada y la edición queda otra vez pendiente de revisión.'
+        : 'Se deshace el rechazo: vuelve a «Pendientes» para revisarlo de nuevo.'
+      : hasPublic
+        ? 'Vuelve a publicarse la última versión aprobada y las solicitudes que caducaron al cerrarlo vuelven a estar pendientes.'
+        : l.review_flags?.length ? 'Vuelve a «Pendientes» para revisarlo.' : 'Vuelve a borrador.'
+    const msg = l.admin_message ? ' El mensaje al autor dejará de mostrarse en «Mis anuncios».' : ''
+    if (!window.confirm(`¿Reabrir «${l.title}»?\n\n${what}${msg}`)) return
+    setBusy(l.id)
+    setNotice(null)
+    try {
+      const r = await api<{ ok: boolean; state: string; restored: number; acceptUntilPast?: boolean; callClosed?: boolean }>(
+        `/admin/colabora/listings/${l.id}/action`,
+        { method: 'POST', body: JSON.stringify({ action: 'reopen' }) },
+      )
+      setNotice([
+        `Anuncio reabierto: ${(STATE[r.state] || r.state).toLowerCase()}.`,
+        r.restored > 0 ? `${r.restored} ${r.restored === 1 ? 'solicitud vuelve' : 'solicitudes vuelven'} a estar pendiente${r.restored === 1 ? '' : 's'}.` : '',
+        r.acceptUntilPast ? 'Su fecha para recibir solicitudes ya pasó: el autor puede ampliarla editando el anuncio.' : '',
+        r.callClosed ? 'La convocatoria ya cerró, así que no se mostrará en Colabora.' : '',
+      ].filter(Boolean).join(' '))
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error')
@@ -672,6 +714,14 @@ const ColaboraAdmin = () => {
                   {l.state === 'rechazado' && l.close_reason && MODERATION_REASON_LABEL[l.close_reason as ModerationReason] && (
                     <p className="ca-hint">Motivo: {MODERATION_REASON_LABEL[l.close_reason as ModerationReason]}</p>
                   )}
+                  {l.state === 'cerrado' && (
+                    <p className="ca-hint">
+                      {l.close_reason === 'retirado_admin'
+                        ? 'Retirado por Álamos Innovación'
+                        : `Cerrado por el autor${l.close_reason && AUTHOR_CLOSE_REASON_LABEL[l.close_reason] ? `: ${AUTHOR_CLOSE_REASON_LABEL[l.close_reason]}` : ''}`}
+                      {l.closed_at ? ` · ${fmt(l.closed_at)}` : ''}
+                    </p>
+                  )}
                   {l.admin_message && ['rechazado', 'cerrado'].includes(l.state) && (
                     <p className="ca-hint ca-admin-message">
                       Mensaje al autor{l.admin_message_at ? ` (${fmt(l.admin_message_at)})` : ''}: {l.admin_message}
@@ -690,6 +740,9 @@ const ColaboraAdmin = () => {
                   )}
                   {!['cerrado', 'rechazado'].includes(l.state) && (
                     <button type="button" className="ca-link" disabled={busy === l.id} onClick={() => openModeration(l, 'retire')}>Retirar…</button>
+                  )}
+                  {['cerrado', 'rechazado'].includes(l.state) && (
+                    <button type="button" className="btn-secondary" disabled={busy === l.id} onClick={() => void reopen(l)}>Reabrir</button>
                   )}
                   <button type="button" className="ca-link" onClick={() => setExpanded(expanded === l.id ? null : l.id)}>
                     {expanded === l.id ? 'Ocultar' : 'Ver detalle'}

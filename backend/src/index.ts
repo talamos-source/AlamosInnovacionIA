@@ -16,6 +16,7 @@ import * as cheerio from 'cheerio/slim'
 import { LinkError, readCallFromUrl, type AiCall } from './callFromUrl.js'
 import { brevoKeepAlive, mailErrorHint, passwordResetMail, resetLinkBase, sendMail, testMail } from './mailer.js'
 import { cleanAdminMessage, moderationMail, validModerationReason } from './colaboraMail.js'
+import { REOPEN_READ_SQL, REOPEN_UPDATE_SQL, RESTORE_REQUESTS_SQL, reopenPlan, type ReopenRow } from './colaboraReopen.js'
 
 dotenv.config()
 
@@ -2898,7 +2899,7 @@ app.get('/admin/colabora/listings', requireAdmin, async (req, res) => {
               l.title, l.summary, l.details, l.specialties, l.phase, l.state, l.close_reason,
               l.review_flags, l.review_pending, l.published_snapshot, l.entity_label, l.contact_name,
               l.contact_email, l.contact_phone, l.wants_support, l.linkedin_authorized,
-              l.created_at, l.updated_at, l.published_at, a.email AS account_email, a.status AS account_status`
+              l.created_at, l.updated_at, l.published_at, l.closed_at, a.email AS account_email, a.status AS account_status`
   const fase3 = `, l.linkedin_authorized_at, l.linkedin_authorized_text, l.support_status,
               p.entity_name AS profile_entity_name, p.country AS profile_country, p.phone AS profile_phone`
   // Mensaje al autor al rechazar o retirar (migración colabora_admin_message)
@@ -2935,6 +2936,39 @@ app.post('/admin/colabora/listings/:id/action', requireAdmin, async (req: Colabo
   }
   const id = String(req.params.id || '')
   if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ error: 'id inválido' })
+
+  // Reabrir un anuncio cerrado o rechazado (p. ej. cerrado por error): ver colaboraReopen.ts
+  if (action === 'reopen') {
+    try {
+      const out = await prisma.$transaction(async (tx) => {
+        const [row] = await tx.$queryRawUnsafe<ReopenRow[]>(REOPEN_READ_SQL, id)
+        if (!row) return { status: 404 as const }
+        const plan = reopenPlan(row)
+        if (!plan) return { status: 409 as const }
+        await tx.$executeRawUnsafe(REOPEN_UPDATE_SQL, id, plan.next, plan.reviewPending)
+        const restored = plan.restore && plan.anchor ? await tx.$executeRawUnsafe(RESTORE_REQUESTS_SQL, id, plan.anchor) : 0
+        return { status: 200 as const, from: row.state, plan, restored }
+      })
+      if (out.status === 404) return res.status(404).json({ error: 'No encontrado' })
+      if (out.status === 409) return res.status(409).json({ error: 'Solo se pueden reabrir anuncios cerrados o rechazados.' })
+      await colaboraEvent(`admin:${req.auth?.email || '?'}`, 'listing_reopen', id, {
+        from: out.from,
+        state: out.plan.next,
+        restored: out.restored,
+      })
+      return res.json({
+        ok: true,
+        state: out.plan.next,
+        restored: out.restored,
+        acceptUntilPast: out.plan.acceptUntilPast,
+        callClosed: out.plan.callClosed,
+      })
+    } catch (error) {
+      console.error('colabora listing reopen error:', error)
+      return res.status(500).json({ error: 'No se pudo reabrir el anuncio.' })
+    }
+  }
+
   const adminMessage = cleanAdminMessage(message)
   const sql: Record<string, string> = {
     approve: `UPDATE colabora.listings l SET state = 'publicado', review_flags = '{}', review_pending = false,
