@@ -1124,15 +1124,35 @@ const Discovery = () => {
     return { list, auto, manual, hidden, sig: hashString(JSON.stringify(list)) }
   }, [calls, classified])
 
-  const pushPublished = async (list: PublicFundingCall[], sig: string) => {
+  /**
+   * Sube la lista publicada. Si la web tiene bastantes más convocatorias que este navegador
+   * (p. ej. uno recién abierto, sin sincronizar), el servidor no la cambia (409 «shrink»):
+   * la subida automática se queda ahí y «Push now» pregunta antes de sustituirla.
+   */
+  const pushPublished = async (list: PublicFundingCall[], sig: string, opts: { manual?: boolean; force?: boolean } = {}) => {
     setWebSync(s => ({ ...s, status: 'saving', error: undefined }))
     try {
       const token = localStorage.getItem('authToken') || ''
       const res = await fetchWithTimeout(`${getAiApiBase()}/discovery/published`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ calls: list }),
+        body: JSON.stringify(opts.force ? { calls: list, force: true } : { calls: list }),
       }, 60000)
+      if (res.status === 409) {
+        const body = await res.json().catch(() => ({})) as { code?: string; current?: number; next?: number; error?: string }
+        if (body.code === 'shrink') {
+          const current = body.current ?? 0
+          const next = body.next ?? list.length
+          if (opts.manual && window.confirm(
+            `The website shows ${current} calls and this browser would publish ${next}. ` +
+            `If you continue, ${current - next} calls will disappear from the website and from Colabora.\n\n` +
+            'Replace the website list with this one?',
+          )) {
+            return pushPublished(list, sig, { manual: true, force: true })
+          }
+          throw new Error(`this browser has ${next} calls to publish and the website ${current}; nothing was changed. Sync this browser first, or press «Push now» to replace it`)
+        }
+      }
       if (!res.ok) {
         const body = await res.json().catch(() => ({})) as { error?: string }
         throw new Error(body.error || `HTTP ${res.status}`)
@@ -1613,7 +1633,7 @@ const Discovery = () => {
                 type="button"
                 className="dt-link-btn"
                 disabled={webSync.status === 'saving' || !hydrated}
-                onClick={() => { publishTouchedRef.current = true; void pushPublished(web.list, web.sig) }}
+                onClick={() => { publishTouchedRef.current = true; void pushPublished(web.list, web.sig, { manual: true }) }}
               >
                 <RefreshCw size={12} /> Push now
               </button>

@@ -2721,8 +2721,19 @@ const isStillOpen = (c: PublicFundingCall): boolean => {
 let publicMapCache: { at: number; body: string } | null = null
 const PUBLIC_MAP_TTL_MS = 60_000
 
+/** Copia de la lista publicada anterior (para poder recuperarla si se sube mal). */
+const FUNDING_MAP_PREV_ID = 'public-funding-map-prev'
+/**
+ * Discovery es una caché por navegador: uno con menos datos (recién abierto, sin
+ * sincronizar) subía su lista y dejaba la web casi vacía (17-12-2026: de 538 a 1).
+ * Si la lista nueva pierde más del 40 % de lo publicado, no se guarda salvo que se
+ * confirme a mano («Push now» → force).
+ */
+const MAP_SHRINK_MIN_CURRENT = 20
+const MAP_SHRINK_RATIO = 0.6
+
 app.put('/discovery/published', requireAuth, async (req, res) => {
-  const { calls } = (req.body || {}) as { calls?: unknown[] }
+  const { calls, force } = (req.body || {}) as { calls?: unknown[]; force?: boolean }
   if (!Array.isArray(calls)) {
     return res.status(400).json({ error: 'calls[] is required.' })
   }
@@ -2731,6 +2742,27 @@ app.put('/discovery/published', requireAuth, async (req, res) => {
     .map(sanitizePublicCall)
     .filter((c): c is PublicFundingCall => !!c)
   try {
+    const current = await prisma.appData.findUnique({ where: { id: FUNDING_MAP_ID } })
+    const currentData = (current?.data || {}) as { calls?: unknown[] }
+    const currentCount = Array.isArray(currentData.calls) ? currentData.calls.length : 0
+    if (force !== true && currentCount >= MAP_SHRINK_MIN_CURRENT && clean.length < currentCount * MAP_SHRINK_RATIO) {
+      console.warn(`funding map push refused: ${clean.length} calls would replace ${currentCount}`)
+      return res.status(409).json({
+        code: 'shrink',
+        current: currentCount,
+        next: clean.length,
+        error: `This browser would publish ${clean.length} calls and the website has ${currentCount}. Nothing was changed.`,
+      })
+    }
+    if (current && currentCount > 0) {
+      await prisma.appData.upsert({
+        where: { id: FUNDING_MAP_PREV_ID },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        create: { id: FUNDING_MAP_PREV_ID, data: current.data as any },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        update: { data: current.data as any },
+      })
+    }
     const record = await prisma.appData.upsert({
       where: { id: FUNDING_MAP_ID },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
