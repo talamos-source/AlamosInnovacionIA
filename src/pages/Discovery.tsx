@@ -25,6 +25,7 @@ import {
   MANUAL_CALLS_KEY,
   buildManualCall,
   ensureScheme,
+  manualBdnsCodes,
   persistManualCalls,
   readManualCalls,
   statusFor,
@@ -742,9 +743,13 @@ const Discovery = () => {
         // BDNS: las que ya tenemos (abiertas y puntuadas con la versión actual) no se
         // vuelven a pedir; así cada sync dedica su cupo de fichas a convocatorias nuevas.
         const knownIds = s === 'BDNS'
-          ? callsRef.current
-            .filter(c => c.source === 'BDNS' && !isPastDeadline(c) && c.scoreVersion === BDNS_SCORE_VERSION)
-            .map(c => c.externalId)
+          ? [
+            ...callsRef.current
+              .filter(c => c.source === 'BDNS' && !isPastDeadline(c) && c.scoreVersion === BDNS_SCORE_VERSION)
+              .map(c => c.externalId),
+            // Las añadidas a mano con un enlace o código BDNS: que la sync no las duplique
+            ...manualBdnsCodes(callsRef.current),
+          ]
           : undefined
         // Render directo: el sync puede tardar casi un minuto
         const response = await fetch(`${getAiApiBase()}/discovery/sync`, {

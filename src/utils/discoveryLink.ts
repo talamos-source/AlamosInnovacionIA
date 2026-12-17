@@ -41,7 +41,39 @@ export const isValidLink = (raw: string): boolean => {
 }
 
 const isEuPortal = (u: URL) => u.hostname.toLowerCase() === 'ec.europa.eu' && u.pathname.includes('/funding-tenders/')
-const isBdns = (u: URL) => /(^|\.)pap\.hacienda\.gob\.es$/i.test(u.hostname) || /infosubvenciones\.es$/i.test(u.hostname)
+const isBdns = (u: URL) => /(^|\.)(pap\.hacienda\.gob\.es|infosubvenciones\.(gob\.)?es)$/i.test(u.hostname)
+
+/** Enlace de la ficha BDNS (el mismo que usan la sincronización y el servidor). */
+export const bdnsUrl = (code: string): string => `https://www.pap.hacienda.gob.es/bdnstrans/GE/es/convocatoria/${code}`
+
+/** «948002», «BDNS 948002» o «BDNS (Identif.): 948002» → «948002». */
+export const bareBdnsCode = (raw: string): string | null => {
+  const m = (raw || '').trim().match(/^(?:bdns\s*(?:\(\s*identif\.?\s*\))?\s*[:#.]?\s*)?(\d{4,8})$/i)
+  return m ? m[1] : null
+}
+
+/** Código BDNS de un enlace de la BDNS (o null). */
+export const bdnsCodeOfUrl = (raw?: string): string | null => {
+  if (!raw) return null
+  try {
+    const u = new URL(ensureScheme(raw))
+    if (!isBdns(u)) return null
+    const code = u.pathname.match(/convocatorias?\/(\d+)/) || u.search.match(/[?&](?:numCnv|numConv|codigo|id)=(\d+)/i)
+    return code?.[1] || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Códigos BDNS de las añadidas a mano desde un enlace o código BDNS: se mandan a la
+ * sincronización como ya conocidos para que no las traiga otra vez (duplicadas).
+ */
+export const manualBdnsCodes = (calls: DiscoveryCall[]): string[] =>
+  calls
+    .filter(c => c.source === 'MANUAL')
+    .map(c => bdnsCodeOfUrl(c.url))
+    .filter((code): code is string => !!code)
 
 /**
  * Clave para comparar enlaces: sin protocolo, sin «www.», sin barra final, sin #,
@@ -84,8 +116,7 @@ export const knownSourceOf = (raw: string): KnownSource | null => {
     return { source: 'EU_PORTAL' }
   }
   if (isBdns(u)) {
-    const code = u.pathname.match(/convocatorias?\/(\d+)/) || u.search.match(/[?&](?:numCnv|codigo|id)=(\d+)/i)
-    return { source: 'BDNS', id: code?.[1] }
+    return { source: 'BDNS', id: bdnsCodeOfUrl(u.toString()) || undefined }
   }
   return null
 }
@@ -105,8 +136,10 @@ export const findExistingCall = (calls: DiscoveryCall[], raw: string): Discovery
   if (known.id) {
     const id = known.id.toLowerCase()
     return calls.find(c =>
-      c.source === known.source &&
-      ((c.externalId || '').toLowerCase() === id || (c.url || '').toLowerCase().includes(`/${id}`)))
+      (c.source === known.source &&
+        ((c.externalId || '').toLowerCase() === id || (c.url || '').toLowerCase().includes(`/${id}`))) ||
+      // Ya añadida a mano desde un enlace o código BDNS (con otra forma del enlace)
+      (known.source === 'BDNS' && c.source === 'MANUAL' && bdnsCodeOfUrl(c.url) === known.id))
   }
   return undefined
 }

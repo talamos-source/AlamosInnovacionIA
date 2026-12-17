@@ -6,6 +6,8 @@ import type { DiscoveryCall } from '../pages/Discovery'
 import {
   AID_TYPES,
   SCOPES,
+  bareBdnsCode,
+  bdnsUrl,
   dayOf,
   draftFromExtraction,
   draftProblems,
@@ -43,6 +45,13 @@ const WARNING_TEXT: Record<string, string> = {
   not_a_call: 'This page does not look like a specific call. Check the fields before adding it.',
   no_deadline: 'No deadline found on the page. Add it if you know it.',
   closed: 'According to the page, this call is already closed.',
+  direct_award: 'BDNS marks this as a direct award (no open application). Check it before adding.',
+}
+
+/** Lo escrito en el campo: un código BDNS («948002», «BDNS 948002») vale tanto como su enlace. */
+const linkOf = (raw: string): string => {
+  const code = bareBdnsCode(raw)
+  return code ? bdnsUrl(code) : ensureScheme(raw)
 }
 
 const SOURCE_NAME: Record<KnownSource['source'], string> = {
@@ -126,7 +135,7 @@ const AddByLinkModal = ({ isOpen, onClose, calls, onAdd, onShowExisting, editCal
   }
 
   const fillByHand = () => {
-    setDraft(emptyDraft(url, pageTitle))
+    setDraft(emptyDraft(linkOf(url), pageTitle))
     setWarnings([])
     resetMessages()
     setStage('review')
@@ -134,9 +143,9 @@ const AddByLinkModal = ({ isOpen, onClose, calls, onAdd, onShowExisting, editCal
 
   const readPage = async () => {
     resetMessages()
-    const link = ensureScheme(url)
+    const link = linkOf(url)
     if (!isValidLink(link)) {
-      setError('Paste the full web address of the call (https://…).')
+      setError('Paste the full web address of the call (https://…) or a BDNS code.')
       return
     }
     const already = findExistingCall(calls, link)
@@ -144,8 +153,9 @@ const AddByLinkModal = ({ isOpen, onClose, calls, onAdd, onShowExisting, editCal
       setExisting(already)
       return
     }
+    // Las del portal UE llegan con Sync. Las de la BDNS las lee el servidor al momento.
     const source = knownSourceOf(link)
-    if (source) {
+    if (source && source.source === 'EU_PORTAL') {
       setKnown(source)
       setCanFillByHand(true)
       return
@@ -243,7 +253,8 @@ const AddByLinkModal = ({ isOpen, onClose, calls, onAdd, onShowExisting, editCal
           <p className="abl-intro">
             For calls that Discovery does not bring in: European partnerships, open calls of EU projects,
             foundations, regional agencies… Paste the page of the call; the AI fills in the title, funder
-            and deadlines, and you review them before adding.
+            and deadlines, and you review them before adding. A BDNS link or code (e.g. «BDNS 948002»)
+            is read straight from BDNS.
           </p>
           <form
             className="abl-url"
@@ -255,7 +266,7 @@ const AddByLinkModal = ({ isOpen, onClose, calls, onAdd, onShowExisting, editCal
                 ref={inputRef}
                 type="text"
                 inputMode="url"
-                placeholder="https://…"
+                placeholder="https://… or BDNS code"
                 value={url}
                 disabled={stage === 'reading'}
                 onChange={e => { setUrl(e.target.value); resetMessages() }}

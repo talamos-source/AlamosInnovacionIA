@@ -13,10 +13,20 @@ import Anthropic from '@anthropic-ai/sdk'
 // Node para todos los fetch; esa versión tumba el proceso en Node 26 con respuestas
 // grandes (sync de la UE, nov. 2026: AssertionError en client-h1 → reinicio).
 import * as cheerio from 'cheerio/slim'
-import { LinkError, readCallFromUrl, type AiCall } from './callFromUrl.js'
+import { LinkError, parseAiJson, readCallFromUrl, type AiCall } from './callFromUrl.js'
 import { brevoKeepAlive, mailErrorHint, passwordResetMail, resetLinkBase, sendMail, testMail } from './mailer.js'
 import { cleanAdminMessage, moderationMail, validModerationReason } from './colaboraMail.js'
 import { REOPEN_READ_SQL, REOPEN_UPDATE_SQL, RESTORE_REQUESTS_SQL, reopenPlan, type ReopenRow } from './colaboraReopen.js'
+import {
+  bdnsCallUrl,
+  bdnsCodeOf,
+  bdnsRecordToCall,
+  fetchBDNSCalls,
+  fetchBDNSDetailOutcome,
+  parseSeen,
+  type BDNSSyncStats,
+  type SeenStore,
+} from './bdns.js'
 
 dotenv.config()
 
@@ -3289,10 +3299,48 @@ app.post('/ai/qualify-discovery-calls', requireAuth, async (req, res) => {
    programa, ámbito, plazos y presupuesto. No guarda nada: el CRM
    enseña el resultado para revisarlo y lo añade él.
    ============================================================ */
+/** Título corto (como los de la sync) para una convocatoria BDNS añadida por enlace o código. */
+const shortTitleFor = async (title: string, organism: string): Promise<string | null> => {
+  if (!anthropic || title.length <= 80) return null
+  const message = await anthropic.messages.create({
+    model: CLAUDE_MODEL_FAST,
+    max_tokens: 150,
+    system: `Para esta convocatoria de ayudas públicas españolas, escribe "shortTitle": ${SHORT_TITLE_RULE}\n\nResponde SOLO con JSON válido, sin markdown:\n{"shortTitle":"..."}`,
+    messages: [{ role: 'user', content: `título: ${title.slice(0, 400)}${organism ? ` | organismo: ${organism.slice(0, 200)}` : ''}` }],
+  })
+  const firstBlock = message.content[0]
+  const parsed = parseAiJson(firstBlock && firstBlock.type === 'text' ? firstBlock.text : '')
+  return cleanShortTitle(parsed?.shortTitle) || null
+}
+
 app.post('/discovery/from-url', requireAuth, async (req, res) => {
   const url = typeof req.body?.url === 'string' ? req.body.url.trim() : ''
   if (!url || url.length > 2000) {
     return res.status(400).json({ error: 'Paste the link of the call.', code: 'invalid_url' })
+  }
+
+  // Enlace o código BDNS: se lee la ficha con la API de la BDNS (su web no muestra nada sin
+  // JavaScript). Así no hay que esperar a que la traiga Sync.
+  const bdnsCode = bdnsCodeOf(url)
+  if (bdnsCode) {
+    try {
+      const out = await fetchBDNSDetailOutcome(bdnsCode)
+      if (!out.data) {
+        return out.status === '404'
+          ? res.status(422).json({ code: 'bdns_not_found', error: `BDNS has no call with code ${bdnsCode}. Check the code.` })
+          : res.status(502).json({ code: 'bdns_unavailable', error: 'BDNS did not answer. Try again in a minute, or fill it in by hand.' })
+      }
+      const { call, warnings } = bdnsRecordToCall(out.data, bdnsCode)
+      const short = await shortTitleFor(call.title, call.fundingBody).catch((err) => {
+        console.warn('BDNS short title failed:', err instanceof Error ? err.message : err)
+        return null
+      })
+      if (short) call.title = short
+      return res.json({ call, warnings, bdnsId: bdnsCode, model: CLAUDE_MODEL_FAST })
+    } catch (err) {
+      console.error('discovery/from-url BDNS error:', err)
+      return res.status(500).json({ code: 'failed', error: 'The BDNS record could not be read. Fill the fields by hand.' })
+    }
   }
   const ai: AiCall | null = anthropic
     ? async (system, user) => {
@@ -4400,338 +4448,45 @@ function normalizeEUCall(raw: any): NormalizedCall | null {
 }
 
 /* ----------------------------------------------------------
-   BDNS — Spanish Subvenciones API
+   BDNS — Spanish Subvenciones API (la lectura está en bdns.ts)
    ---------------------------------------------------------- */
 
-/**
- * BDNS estrategia 2-pasos:
- *   1) Search endpoint /api/convocatorias/busqueda → lista de numeroConvocatoria (mínima info)
- *   2) Para cada numeroConvocatoria → detail endpoint con campos completos
- *      (organo, instrumentos, presupuestoTotal, regiones, fechas Inicio/FinSolicitud)
- *
- * Tras el detail, filtramos por fechaFinSolicitud >= hoy.
- * Los detail se piden en paralelo en batches para no saturar el servidor.
- */
+const BDNS_SEEN_ID = 'bdns-seen'
 
-const BDNS_SEARCH_BASE = 'https://www.pap.hacienda.gob.es/bdnstrans/api/convocatorias/busqueda'
-const BDNS_DETAIL_BASE = 'https://www.pap.hacienda.gob.es/bdnstrans/api/convocatorias'
-// BDNS corta cuando recibe demasiadas peticiones seguidas: pidiendo fichas de 30 en 30
-// solo respondió 288 de 2.901 (nov. 2026) y se perdían convocatorias como
-// INNTERCONECTA-STEP. Ahora se puntúa con lo que ya trae la búsqueda, se piden primero
-// las fichas más prometedoras, pocas a la vez y con un tope por sincronización, y no se
-// vuelven a pedir las que Discovery ya tiene.
-const BDNS_DETAIL_CONCURRENCY = 6
-const BDNS_DETAIL_TIMEOUT_MS = 8000
-const BDNS_DETAIL_BUDGET = 220 // fichas por sincronización
-const BDNS_DETAIL_TIME_BUDGET_MS = 50000 // el sync completo debe quedar muy por debajo de 100 s
-
-const sleepMs = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
-
-interface BDNSSearchItem {
-  numeroConvocatoria: string | number
-  nivel1?: string
-  nivel2?: string
-  nivel3?: string
-  descripcion?: string
-  fechaRecepcion?: string
-}
-
-interface BDNSSyncStats {
-  scanned: number
-  organoMatched: number
-  known: number
-  directByTitle: number
-  zeroScore: number
-  candidates: number
-  requested: number
-  fetched: number
-  failed: number
-  pending: number
-  stoppedEarly: boolean
-  statuses: Record<string, number>
-  returned: number
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function fetchBDNSDetailOutcome(numConv: string | number): Promise<{ data: any | null; status: string }> {
-  const url = `${BDNS_DETAIL_BASE}?vpd=GE&numConv=${encodeURIComponent(String(numConv))}`
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), BDNS_DETAIL_TIMEOUT_MS)
-  try {
-    const r = await fetch(url, {
-      headers: { Accept: 'application/json', 'User-Agent': 'AlamosInnovacionCRM/1.0' },
-      signal: controller.signal,
+/** Memoria de fichas BDNS ya leídas y descartadas (AppData «bdns-seen»): ver bdns.ts. */
+const bdnsSeenStore: SeenStore = {
+  load: async () => {
+    const record = await prisma.appData.findUnique({ where: { id: BDNS_SEEN_ID } })
+    return parseSeen(record?.data)
+  },
+  save: async (map) => {
+    const data = { v: 1, items: map }
+    await prisma.appData.upsert({
+      where: { id: BDNS_SEEN_ID },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      create: { id: BDNS_SEEN_ID, data: data as any },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      update: { data: data as any },
     })
-    if (!r.ok) return { data: null, status: String(r.status) }
-    return { data: await r.json(), status: 'ok' }
-  } catch {
-    return { data: null, status: controller.signal.aborted ? 'timeout' : 'network' }
-  } finally {
-    clearTimeout(timer)
-  }
+  },
 }
 
-/**
- * Pide fichas de BDNS sin saturar: pocas a la vez, un reintento para las que fallan y,
- * si BDNS empieza a rechazar seguido, pausa y baja el ritmo; si sigue, para y deja el
- * resto para la próxima sincronización.
- */
-async function fetchBDNSDetailsPolite(numConvs: Array<string | number>) {
-  const startedAt = Date.now()
-  const outOfTime = () => Date.now() - startedAt > BDNS_DETAIL_TIME_BUDGET_MS
-  const queue = numConvs.slice()
-  const retryQueue: Array<string | number> = []
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const details: any[] = []
-  const statuses: Record<string, number> = {}
-  let failed = 0
-  let consecutiveFailures = 0
-  let slowedDown = false
-  let stoppedEarly = false
-  let pauseUntil = 0
-  let lanes = BDNS_DETAIL_CONCURRENCY
-
-  const work = async (lane: number, list: Array<string | number>, isRetry: boolean) => {
-    while (!stoppedEarly && lane < lanes && !outOfTime()) {
-      const wait = pauseUntil - Date.now()
-      if (wait > 0) await sleepMs(wait)
-      const n = list.shift()
-      if (n === undefined) return
-      const out = await fetchBDNSDetailOutcome(n)
-      statuses[out.status] = (statuses[out.status] || 0) + 1
-      if (out.data) {
-        details.push(out.data)
-        consecutiveFailures = 0
-        continue
-      }
-      if (out.status === '404') continue
-      consecutiveFailures++
-      if (isRetry) failed++
-      else retryQueue.push(n)
-      if (consecutiveFailures >= 10) {
-        consecutiveFailures = 0
-        if (!slowedDown) {
-          slowedDown = true
-          lanes = 2
-          pauseUntil = Date.now() + 8000
-        } else {
-          stoppedEarly = true
-        }
-      }
-    }
-  }
-
-  await Promise.all(Array.from({ length: BDNS_DETAIL_CONCURRENCY }, (_, i) => work(i, queue, false)))
-  if (!stoppedEarly && retryQueue.length > 0 && !outOfTime()) {
-    await sleepMs(1500)
-    const retryList = retryQueue.splice(0)
-    await Promise.all(Array.from({ length: Math.min(lanes, 3) }, (_, i) => work(i, retryList, true)))
-    failed += retryList.length
-  } else {
-    failed += retryQueue.length
-  }
-  return { details, statuses, failed, notAttempted: queue.length, stoppedEarly, elapsedMs: Date.now() - startedAt }
-}
-
-async function fetchBDNSCalls(knownIds: Set<string> = new Set()): Promise<{ calls: NormalizedCall[]; stats: BDNSSyncStats }> {
-  const stats: BDNSSyncStats = {
-    scanned: 0, organoMatched: 0, known: 0, directByTitle: 0, zeroScore: 0, candidates: 0,
-    requested: 0, fetched: 0, failed: 0, pending: 0, stoppedEarly: false, statuses: {}, returned: 0,
-  }
-  // ESTRATEGIA: paginar el search SIN filtro de fecha (porque excluye Forthcoming)
-  // y filtrar al organo:
-  //   - nivel1 = AUTONOMICA → todos (todas las CCAA)
-  //   - nivel1 = ESTADO → solo si nivel2 está en lista cerrada de ministerios
-  //   - resto (LOCAL) → descartado
-  //
-  // BDNS sin filtro fecha devuelve por numeroConvocatoria DESC, así que las primeras
-  // páginas son las más recientes. 50 pages × 200 = 10.000 calls cubre ~6 semanas de
-  // BDNS activity, más que suficiente para captar Forthcoming + Open recientes.
-
-  // 30 pages × 200 = 6000 calls (unas 3-4 semanas de BDNS). Lo que entra se conserva en
-  // Discovery mientras siga abierto, así que basta con no perder lo recién registrado.
-  const MAX_SEARCH_PAGES = 30
-
-  // Patrones de match para nivel2 = ministerios relevantes. Substring match
-  // (case-insensitive) para tolerar variaciones del nombre completo.
-  const ALLOWED_MINISTRY_PATTERNS = [
-    'MINISTERIO DE CULTURA',
-    'MINISTERIO DE CIENCIA',
-    'MINISTERIO DE ASUNTOS EXTERIORES',
-    'MINISTERIO PARA LA TRANSFORMACIÓN DIGITAL',
-    'MINISTERIO PARA LA TRANSFORMACION DIGITAL', // sin tilde por si BDNS varía
-    'MINISTERIO DE INDUSTRIA',
-    'MINISTERIO DE TRABAJO',
-    'MINISTERIO DE TRANSPORTES',
-    'MINISTERIO DE ECONOMÍA',
-    'MINISTERIO DE ECONOMIA',
-  ]
-
-  // Match autonomic level — BDNS puede usar varias formas
-  const AUTONOMIC_LEVEL_PATTERNS = [
-    'AUTONOMICA', 'AUTONOMICO', 'AUTONÓMICA', 'AUTONÓMICO',
-    'COMUNIDAD AUTONOMA', 'COMUNIDAD AUTÓNOMA',
-    'CCAA', 'C.A.', 'AUTONOMIA',
-  ]
-  // Devuelve true si esta call entra por nuestro filtro de organos
-  const isRelevantOrgano = (nivel1?: string, nivel2?: string): boolean => {
-    const n1 = String(nivel1 || '').toUpperCase().trim()
-    const n2 = String(nivel2 || '').toUpperCase().trim()
-    // Autonomic: cualquier variante
-    if (AUTONOMIC_LEVEL_PATTERNS.some(p => n1 === p || n1.startsWith(p))) return true
-    // Estado: solo los ministerios autorizados
-    if (n1 === 'ESTADO') {
-      return ALLOWED_MINISTRY_PATTERNS.some(m => n2.includes(m))
-    }
-    return false
-  }
-
-  const allRelevantSearchItems = new Map<string, BDNSSearchItem>()
-
-  // Una página de búsqueda, con un reintento si BDNS falla
-  const fetchSearchPage = async (queryParams: string, page: number) => {
-    const url = `${BDNS_SEARCH_BASE}?${queryParams}&pageSize=200&page=${page}`
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const resp = await fetch(url, {
-          headers: { Accept: 'application/json', 'User-Agent': 'AlamosInnovacionCRM/1.0' },
-        })
-        if (resp.ok) return await resp.json() as { content?: unknown[]; last?: boolean }
-      } catch {
-        /* se reintenta una vez */
-      }
-      if (attempt === 0) await sleepMs(1500)
-    }
-    return null
-  }
-
-  // Helper para paginar un endpoint con filtros opcionales
-  const paginatedSearch = async (label: string, queryParams: string, maxPages: number) => {
-    let scanned = 0, relevant = 0, failedPages = 0
-    let stopPaging = false
-    const SEARCH_BATCH = 4
-    for (let start = 0; start < maxPages && !stopPaging; start += SEARCH_BATCH) {
-      const pages = Array.from({ length: Math.min(SEARCH_BATCH, maxPages - start) }, (_, i) => start + i)
-      const responses = await Promise.all(pages.map(async p => ({ page: p, data: await fetchSearchPage(queryParams, p) })))
-      for (const r of responses) {
-        if (!r.data) { failedPages++; continue }
-        const pageItems = (r.data.content || []) as Array<Partial<BDNSSearchItem>>
-        scanned += pageItems.length
-        for (const it of pageItems) {
-          if (it.numeroConvocatoria === undefined || it.numeroConvocatoria === null) continue
-          if (!isRelevantOrgano(it.nivel1, it.nivel2)) continue
-          const key = String(it.numeroConvocatoria)
-          if (!allRelevantSearchItems.has(key)) relevant++
-          allRelevantSearchItems.set(key, {
-            numeroConvocatoria: it.numeroConvocatoria,
-            nivel1: it.nivel1,
-            nivel2: it.nivel2,
-            nivel3: it.nivel3,
-            descripcion: it.descripcion,
-            fechaRecepcion: it.fechaRecepcion,
-          })
-        }
-        if (r.data.last || pageItems.length < 200) stopPaging = true
-      }
-    }
-    stats.scanned += scanned
-    console.log(`   ↳ [${label}] scanned ${scanned}, ${relevant} new relevant added${failedPages ? `, ${failedPages} pages failed` : ''}`)
-  }
-
-  console.log(`📡 BDNS search — pagination + text searches in parallel…`)
-  // Estrategias en paralelo (≈42 páginas en total, como antes, para no saturar BDNS):
-  //  1) Lo más reciente (capta Forthcoming y lo recién registrado)
-  //  2-5) Títulos con innovación / investigación / I+D / innovador: llegan más atrás en
-  //       el tiempo a las convocatorias que de verdad interesan
-  await Promise.all([
-    paginatedSearch('recent', 'vpd=GE', MAX_SEARCH_PAGES),
-    paginatedSearch('INNOVACIÓN', `vpd=GE&descripcion=${encodeURIComponent('INNOVACIÓN')}`, 4),
-    paginatedSearch('INVESTIGACIÓN', `vpd=GE&descripcion=${encodeURIComponent('INVESTIGACIÓN')}`, 4),
-    paginatedSearch('I+D', `vpd=GE&descripcion=${encodeURIComponent('I+D')}`, 2),
-    paginatedSearch('INNOVADOR', `vpd=GE&descripcion=${encodeURIComponent('INNOVADOR')}`, 2),
-  ])
-  stats.organoMatched = allRelevantSearchItems.size
-  console.log(`   ✓ BDNS search: ${allRelevantSearchItems.size} unique calls passed organo filter across all strategies`)
-
-  if (allRelevantSearchItems.size === 0) return { calls: [], stats }
-
-  // Paso 2: puntuar con lo que trae la búsqueda (título + órgano) y pedir ficha solo a
-  // las prometedoras, de más a menos relevante y de más nueva a más antigua.
-  // Por el título solo se descartan las que claramente no admiten solicitud: nominativas o
-  // "concesión directa" sin convocatoria. Las de concesión directa CON convocatoria (p. ej.
-  // GoToMarket Extremadura: se piden hasta agotar crédito) sí interesan.
-  const isDirectByTitle = (title: string) => {
-    const t = foldAccents(title)
-    if (/nominativ/.test(t)) return true
-    return /concesion\s+directa/.test(t) && !/convoca|convocatoria abierta|hasta agotar/.test(t)
-  }
-  const candidates: Array<{ id: string | number; tier: number; num: number }> = []
-  for (const [key, it] of allRelevantSearchItems) {
-    if (knownIds.has(key)) { stats.known++; continue }
-    const title = String(it.descripcion || '').trim()
-    if (title && isDirectByTitle(title)) { stats.directByTitle++; continue }
-    // Si la búsqueda no trae título no se puede puntuar: se pide la ficha igualmente
-    let score = 50
-    if (title) {
-      score = calculateRdiScore({
-        externalId: key,
-        source: 'BDNS',
-        title,
-        fundingBody: it.nivel3 || it.nivel2 || it.nivel1 || '',
-        program: [it.nivel3, it.nivel2, it.nivel1].filter(Boolean).join(' · '),
-        externalStatus: 'unknown',
-        url: '',
-        actionable: true,
-      }).score
-    }
-    if (score <= 0) { stats.zeroScore++; continue }
-    candidates.push({ id: it.numeroConvocatoria, tier: score >= 70 ? 0 : score >= 50 ? 1 : 2, num: Number(key) || 0 })
-  }
-  candidates.sort((a, b) => a.tier - b.tier || b.num - a.num)
-  stats.candidates = candidates.length
-  const toFetch = candidates.slice(0, BDNS_DETAIL_BUDGET)
-  stats.requested = toFetch.length
-
-  console.log(`   📡 Fetching ${toFetch.length}/${candidates.length} BDNS details (known ${stats.known}, direct by title ${stats.directByTitle}, no R+D+i signal ${stats.zeroScore})…`)
-  const pool = await fetchBDNSDetailsPolite(toFetch.map(c => c.id))
-  const details = pool.details
-  stats.fetched = details.length
-  stats.failed = pool.failed
-  stats.statuses = pool.statuses
-  stats.stoppedEarly = pool.stoppedEarly
-  stats.pending = (candidates.length - toFetch.length) + pool.notAttempted + pool.failed
-  console.log(`   ✓ Retrieved ${details.length}/${toFetch.length} details in ${(pool.elapsedMs / 1000).toFixed(1)}s · statuses ${JSON.stringify(pool.statuses)} · pending for next sync ${stats.pending}${pool.stoppedEarly ? ' · STOPPED: BDNS rejecting requests' : ''}`)
-
-  // Paso 3a: Filtra por tipoConvocatoria — descartamos Concesión directa
-  // (son nominativas con beneficiario predeterminado, no son competitivas, no aplican).
-  // Solo fuera las que no tienen convocatoria pública: "Concesión directa - instrumental"
-  // (nominativas, beneficiario predeterminado). "Concesión directa - canónica" sí tiene
-  // convocatoria y cualquiera que cumpla requisitos puede pedirla (p. ej. GoToMarket).
-  const beforeTipoFilter = details.length
-  const competitiveDetails = details.filter(d => {
-    const tipo = foldAccents(String(d?.tipoConvocatoria || ''))
-    if (tipo.includes('instrumental')) return false
-    if (tipo.includes('concesion directa') && !tipo.includes('canonica')) return false
-    return true
+/** Lectura BDNS de Discovery con la puntuación I+D+i y la normalización de aquí. */
+const syncBDNSCalls = (knownIds: Set<string>) =>
+  fetchBDNSCalls<NormalizedCall>(knownIds, {
+    score: (it) => calculateRdiScore({
+      externalId: it.externalId,
+      source: 'BDNS',
+      title: it.title,
+      fundingBody: it.fundingBody,
+      program: it.program,
+      externalStatus: 'unknown',
+      url: '',
+      actionable: true,
+    }).score,
+    normalize: normalizeBDNSCall,
+    seen: bdnsSeenStore,
   })
-  console.log(`   📦 BDNS after tipoConvocatoria filter (excluded Concesión directa): ${competitiveDetails.length} (was ${beforeTipoFilter})`)
-
-  // Paso 3b: Filtra por fechaFinSolicitud >= hoy (con 1 día de gracia por UTC)
-  const todayMs = Date.now() - 86400000
-  const stillOpen = competitiveDetails.filter(d => {
-    const closeStr = d?.fechaFinSolicitud
-    if (!closeStr) return true // sin fecha → mantenemos (puede ser Forthcoming sin planificar)
-    const t = new Date(String(closeStr)).getTime()
-    if (Number.isNaN(t)) return true
-    return t >= todayMs
-  })
-  console.log(`   📦 BDNS after deadline filter: ${stillOpen.length} (was ${competitiveDetails.length})`)
-
-  // Paso 4: Normaliza
-  const calls = stillOpen.map(d => normalizeBDNSCall(d)).filter(Boolean) as NormalizedCall[]
-  stats.returned = calls.length
-  return { calls, stats }
-}
 
 function formatBDNSDate(d: Date): string {
   // BDNS espera fechas como DD/MM/YYYY o YYYY-MM-DD según endpoint. Probamos DD/MM/YYYY que es lo que devuelve también.
@@ -4807,7 +4562,7 @@ function normalizeBDNSCall(raw: any): NormalizedCall | null {
     else if (!Number.isNaN(closeMs) && closeMs >= now - 86400000) externalStatus = 'open'
 
     // URL portal de BDNS
-    const callUrl = `https://www.pap.hacienda.gob.es/bdnstrans/GE/es/convocatoria/${externalId}`
+    const callUrl = bdnsCallUrl(externalId)
 
     return {
       externalId,
@@ -4872,7 +4627,7 @@ app.post('/discovery/sync', requireAuth, async (req, res) => {
         console.log(`   → EU portal returned ${calls.length} calls`)
         allCalls.push(...calls)
       } else if (s === 'BDNS') {
-        const { calls, stats } = await fetchBDNSCalls(knownBdns)
+        const { calls, stats } = await syncBDNSCalls(knownBdns)
         bdnsStats = stats
         console.log(`   → BDNS returned ${calls.length} calls`)
         allCalls.push(...calls)
