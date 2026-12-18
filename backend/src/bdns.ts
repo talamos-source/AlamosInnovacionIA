@@ -369,8 +369,8 @@ export async function fetchBDNSCalls<T>(knownIds: Set<string>, deps: BdnsSyncDep
 
   if (allRelevantSearchItems.size === 0) return { calls: [], stats }
 
-  // Puntuar con lo que trae la búsqueda (título + órgano) y pedir ficha solo a las
-  // prometedoras, de más a menos relevante y de más nueva a más antigua.
+  // Puntuar con lo que trae la búsqueda (título + órgano) y pedir ficha solo a las que
+  // tienen alguna señal de I+D+i, de más nueva a más antigua.
   const nowMs = now()
   const candidates: Array<{ id: string; tier: number; num: number }> = []
   for (const [key, it] of allRelevantSearchItems) {
@@ -391,7 +391,10 @@ export async function fetchBDNSCalls<T>(knownIds: Set<string>, deps: BdnsSyncDep
     if (score <= 0) { stats.zeroScore++; continue }
     candidates.push({ id: key, tier: score >= 70 ? 0 : score >= 50 ? 1 : 2, num: Number(key) || 0 })
   }
-  candidates.sort((a, b) => a.tier - b.tier || b.num - a.num)
+  // Primero lo más reciente: lo recién registrado entra en la siguiente sync aunque su título
+  // apenas hable de I+D+i (p. ej. BDNS 948002). Como lo descartado queda apuntado, el resto de
+  // la cola se lee en las siguientes; a igual fecha, primero lo más relevante.
+  candidates.sort((a, b) => b.num - a.num || a.tier - b.tier)
   stats.candidates = candidates.length
   const toFetch = candidates.slice(0, BDNS_DETAIL_BUDGET)
   stats.requested = toFetch.length

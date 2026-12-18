@@ -1493,7 +1493,8 @@ const Discovery = () => {
           )}
           {hydrated && BAND_ORDER.map(band => {
             const rows = view.lanes[band]
-            const open = openLanes[band]
+            // Al buscar se abren los carriles con resultados (Low y Excluded van cerrados)
+            const open = openLanes[band] || (search.trim() !== '' && rows.length > 0)
             const limit = laneLimit[band]
             return (
               <section key={band} className={`dt-lane dt-lane--${band}`}>
